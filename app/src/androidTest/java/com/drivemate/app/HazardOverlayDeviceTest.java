@@ -60,8 +60,10 @@ public class HazardOverlayDeviceTest {
                     map.setNavigationDetail(true);
                     assertEquals("Restart clears empty cache",1,snapshot(view).roadside.size());
                     view.setProgressOnly(250);
-                    assertTrue("Passed roadside",snapshot(view).roadside.isEmpty());
+                    assertEquals("Future hazard enters lookahead as progress advances",1,snapshot(view).roadside.size());
                     assertTrue("Passed incident",snapshot(view).incidents.isEmpty());
+                    view.setProgressOnly(450);
+                    assertTrue("All roadside hazards passed",snapshot(view).roadside.isEmpty());
                     view.setRoute(Arrays.asList(point(0,100),point(1000,100)));
                     view.setProgressOnly(100);
                     assertTrue("Reroute roadside",snapshot(view).roadside.isEmpty());
