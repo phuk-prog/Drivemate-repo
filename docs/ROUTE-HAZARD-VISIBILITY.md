@@ -26,6 +26,15 @@ Validation:
 - Android compile: unavailable; Gradle distribution download failed with
   network unreachable, before compilation.
 - `scripts/unified_preflight.py`: unavailable; absent from this repository.
-- No CI workflow is configured in this test repository; no APK built or released.
+- GitHub workflows added to this test repository for all JVM tests, Android lint,
+  debug/unsigned release compilation, dependency lock and OSV checks, and API 34
+  emulator navigation/map/UI tests. Execution results are pending.
+- The existing unit/device test suite and map-vector fixture were restored from
+  Drivemate-apk commit aa2fa571b711107d2089c00e16f468f3f3f8bbd0. Its production Java
+  source matches this change's starting main commit. A new device test checks
+  the actual controller-to-view GPU overlay snapshot for preview, start, cached
+  state, stop/restart, progress, reroute, missing route and expired incidents.
+- No APK built or released yet. Only after the test-repository gates pass should
+  the production change be applied to Drivemate-apk for APK building.
 
 Rollback: revert the hazard visibility commit. This affects map overlays only.
