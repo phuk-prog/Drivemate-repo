@@ -16,7 +16,7 @@ final class NativeMapView extends View {
     private double zoom=16,bearing=0,tilt=0,progress=0,turn=Double.NaN,secondTurn=Double.NaN,vehicleBearing=Double.NaN;
     private GeoMath.Point destination,entrance,parked;
     private String destinationLabel="";
-    private boolean showBuildings=true,metric;
+    private boolean showBuildings=true,metric,navigating;
     private List<RouteIntelligence.SpeedSection> speeds=Collections.emptyList();
     private List<LiveTrafficIncidents.Event> incidents=Collections.emptyList();
     private long incidentAt;
@@ -67,7 +67,11 @@ final class NativeMapView extends View {
     void setEvents(List<RouteIntelligence.SpeedSection> s,boolean metric){speeds=s==null?Collections.emptyList():s;this.metric=metric;invalidate();}
     void setIncidents(List<LiveTrafficIncidents.Event> data,long at){incidents=data==null?Collections.emptyList():data;incidentAt=at;invalidate();}
     void setBuildings(boolean value){extrude=value;changed();invalidate();}
-    void setRoadside(List<int[]> points){roadside=points;invalidate();}
+    void setRoadside(List<int[]> points){roadside=points==null?Collections.emptyList():points;invalidate();}
+    void setNavigating(boolean value){
+        if(navigating==value)return;
+        navigating=value;hazardRows=null;corridorRoute=null;invalidate();
+    }
     void setCameraChanged(Runnable r){cameraChanged=r;}
     void setGesture(Runnable callback){gesture=callback;}
     void setPaintListener(Runnable callback){paintListener=callback;}
@@ -168,8 +172,11 @@ final class NativeMapView extends View {
         o.route=route;o.progress=progress;o.turn=turn;o.secondTurn=secondTurn;o.speeds=speeds;o.metric=metric;o.lanes=lanes;
         o.roadside=visibleHazards();
         List<GeoMath.Point> inc=new ArrayList<>();long now=System.currentTimeMillis();
+        List<GeoMath.Point> track=hazardTrack();
         if(now-incidentAt>=0&&now-incidentAt<=LiveTrafficIncidents.MAX_AGE_MS)
-            for(LiveTrafficIncidents.Event event:incidents)if(event.present(now)&&!event.points.isEmpty())inc.add(event.points.get(0));
+            for(LiveTrafficIncidents.Event event:incidents)
+                if(event.present(now)&&!event.points.isEmpty()&&RouteHazardVisibility.contains(track,event.points.get(0)))
+                    inc.add(event.points.get(0));
         o.incidents=inc;
         o.destination=destination;o.entrance=entrance;o.parked=parked;o.destinationLabel=destinationLabel;
         o.vehicle=vehicle;o.vehicleBearing=vehicleBearing;
@@ -183,11 +190,12 @@ final class NativeMapView extends View {
     private double hazardProgress=Double.NaN;
     private List<int[]> cachedHazards=Collections.emptyList();
     private List<int[]> visibleHazards(){
+        if(!navigating)return Collections.emptyList();
         if(hazardRoute==route&&hazardRows==roadside&&Double.compare(hazardProgress,progress)==0)return cachedHazards;
         ArrayList<int[]> hazards=new ArrayList<>();
         List<GeoMath.Point> track=roadside.isEmpty()?null:hazardTrack();
         for(int[] row:roadside){
-            if(track!=null&&!nearTrack(new GeoMath.Point(row[0]/1e7,row[1]/1e7),track))continue;
+            if(row==null||row.length<2||!RouteHazardVisibility.contains(track,new GeoMath.Point(row[0]/1e7,row[1]/1e7)))continue;
             hazards.add(row);
         }
         hazardRoute=route;hazardRows=roadside;hazardProgress=progress;
@@ -290,25 +298,17 @@ final class NativeMapView extends View {
         paint.setColor(color(0xff344451,0xfff1f4f5));canvas.drawText(ATTRIBUTION,x,y,paint);
     }
     static final double TURN_ARROW_BEFORE_METRES=35,TURN_ARROW_AFTER_METRES=30,TURN_ARROW_MERGE_METRES=110;
-    static final double HAZARD_AHEAD_METRES=300,HAZARD_NEAR_METRES=18;
-    /** Sample of the route ahead used to keep only on-route hazards, or null when there is no route. */
+    private RouteRenderGeometry corridorRoute;
+    private double corridorProgress=Double.NaN;
+    private List<GeoMath.Point> corridor=Collections.emptyList();
+    /** Only the remaining route ahead during active navigation; preview/browse has no corridor. */
     private List<GeoMath.Point> hazardTrack(){
-        if(route==null||route.length<=0)return null;
-        ArrayList<GeoMath.Point> out=new ArrayList<>();
-        double end=Math.min(route.length,progress+HAZARD_AHEAD_METRES);
-        trackS=90;trackN=-90;trackW=180;trackE=-180;
-        for(double d=Math.max(0,progress-10);d<=end;d+=8){GeoMath.Point q=route.at(d);out.add(q);
-            trackS=Math.min(trackS,q.lat);trackN=Math.max(trackN,q.lat);trackW=Math.min(trackW,q.lon);trackE=Math.max(trackE,q.lon);}
-        double m=HAZARD_NEAR_METRES/111000.0,mx=m/Math.max(.2,Math.cos(Math.toRadians((trackS+trackN)/2)));
-        trackS-=m;trackN+=m;trackW-=mx;trackE+=mx;
-        return out;
-    }
-    private double trackS,trackN,trackW,trackE;
-    private boolean nearTrack(GeoMath.Point p,List<GeoMath.Point> track){
-        // Cheap box test first: the roadside list covers a whole area.
-        if(p.lat<trackS||p.lat>trackN||p.lon<trackW||p.lon>trackE)return false;
-        for(GeoMath.Point q:track)if(GeoMath.distance(p,q)<=HAZARD_NEAR_METRES)return true;
-        return false;
+        if(!navigating||route==null)return Collections.emptyList();
+        if(corridorRoute!=route||Double.compare(corridorProgress,progress)!=0){
+            corridor=RouteHazardVisibility.track(true,route.full(),progress);
+            corridorRoute=route;corridorProgress=progress;
+        }
+        return corridor;
     }
     private VelocityTracker velocity;private float flingVx,flingVy;private long flingAt;
     private final Runnable flingStep=new Runnable(){@Override public void run(){
