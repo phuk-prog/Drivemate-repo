@@ -1,0 +1,323 @@
+{
+ "schema": 1,
+ "scenarios": [
+  {
+   "id": "DL-STOCKPORT-01",
+   "title": "Offline drive across Stockport",
+   "kind": "urban-route",
+   "location": {
+    "from": [
+     53.394,
+     -2.212
+    ],
+    "to": [
+     53.401,
+     -2.188
+    ]
+   },
+   "data_source": {
+    "name": "Stockport pinned regional pack (OSM)",
+    "date": "2026-11-25",
+    "licence": "ODbL"
+   },
+   "expected_behaviour": [
+    "No provider wording on screen",
+    "Distance to turn never rises under the same instruction",
+    "ETA never jumps more than 3 min",
+    "No speed-limit sign left behind the car",
+    "No freeze > 1 s",
+    "No empty instruction"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [],
+   "runs_in": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java#stockportOfflineDrive",
+   "verified": {
+    "by": "automated drive lab",
+    "date": "2026-11-30",
+    "source": "CI replay green on main d085191"
+   },
+   "verification_note": "",
+   "history": [
+    "main d085191 replay green"
+   ],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "DL-MISSED-TURN-01",
+   "title": "Missed turn and reroute",
+   "kind": "reroute",
+   "location": {
+    "from": [
+     53.4,
+     -2.154
+    ],
+    "to": [
+     53.41,
+     -2.171
+    ]
+   },
+   "data_source": {
+    "name": "Stockport pinned regional pack (OSM)",
+    "date": "2026-11-25",
+    "licence": "ODbL"
+   },
+   "expected_behaviour": [
+    "Leaves the route deliberately",
+    "A new route is installed and followed to arrival",
+    "Same per-second checks as DL-STOCKPORT-01"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [
+    "Offline reroute takes ~20-35 s on the CI phone (backlog B07)"
+   ],
+   "runs_in": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java#missedTurnReroutes",
+   "verified": {
+    "by": "automated drive lab",
+    "date": "2026-11-30",
+    "source": "CI replay green on main d085191"
+   },
+   "verification_note": "",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "DL-UTURN-AVOID-01",
+   "title": "Needless U-turn avoided (Ulverston, Daltongate report)",
+   "kind": "u-turn",
+   "location": {
+    "place": "Ulverston, Cumbria"
+   },
+   "data_source": {
+    "name": "Recorded TomTom route responses (owner report)",
+    "date": "2026-11",
+    "licence": "TomTom terms; test fixture only"
+   },
+   "expected_behaviour": [
+    "The route without a U-turn is chosen when slightly slower",
+    "No provider wording on screen"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [],
+   "runs_in": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java#needlessUTurnIsAvoided",
+   "verified": {
+    "by": "owner report + automated drive lab",
+    "date": "2026-11-30",
+    "source": "Owner report; CI replay green"
+   },
+   "verification_note": "",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "DL-UTURN-ONLY-01",
+   "title": "Unavoidable U-turn worded plainly",
+   "kind": "u-turn",
+   "location": {
+    "place": "Ulverston, Cumbria"
+   },
+   "data_source": {
+    "name": "Recorded TomTom route responses (owner report)",
+    "date": "2026-11",
+    "licence": "TomTom terms; test fixture only"
+   },
+   "expected_behaviour": [
+    "U-turn shown in DriveMate's own plain wording"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [],
+   "runs_in": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java#unavoidableUTurnIsWordedPlainly",
+   "verified": {
+    "by": "automated drive lab",
+    "date": "2026-11-30",
+    "source": "CI replay green"
+   },
+   "verification_note": "",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "RB-FIVEWAYS-01",
+   "title": "Five Ways roundabout, Birmingham (display)",
+   "kind": "roundabout",
+   "location": {
+    "centre": [
+     52.473216,
+     -1.919025
+    ]
+   },
+   "data_source": {
+    "name": "Five Ways fixture compiled from the pinned map compiler (OSM)",
+    "date": "2026-11-30",
+    "licence": "ODbL"
+   },
+   "expected_behaviour": [
+    "Route visible through the roundabout at every benchmark camera",
+    "Roads drawn at every zoom"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [
+    "Guidance (exit number, lanes) not yet driven through this roundabout"
+   ],
+   "runs_in": "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java",
+   "verified": {
+    "by": "display benchmark",
+    "date": "2026-11-30",
+    "source": "Route gate and road counts pass (run 46525452929)"
+   },
+   "verification_note": "Display only; guidance expectations not verified",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "DATA-MAXSPEED-UNITLESS-01",
+   "title": "Unit-less UK maxspeed (e.g. maxspeed=30)",
+   "kind": "speed-limit-data",
+   "location": {
+    "region": "Great Britain"
+   },
+   "data_source": {
+    "name": "Geofabrik taginfo, Great Britain maxspeed values",
+    "date": "2026-11-30",
+    "licence": "ODbL statistics"
+   },
+   "expected_behaviour": [
+    "No speed-limit sign shown (unknown), never 19 mph"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": {
+    "shown": null
+   },
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [],
+   "runs_in": "app/src/test/java/com/drivemate/app/MappedSpeedLimitsTest.java",
+   "verified": {
+    "by": "taginfo count + unit test",
+    "date": "2026-11-30",
+    "source": "~2,800 GB ways with unit-less values"
+   },
+   "verification_note": "",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "VOICE-TIMING-01",
+   "title": "Voice call timing 10-78 mph",
+   "kind": "voice-timing",
+   "location": {
+    "region": "any"
+   },
+   "data_source": {
+    "name": "NavigationMatch distance policy",
+    "date": "2026-11-30",
+    "licence": "internal"
+   },
+   "expected_behaviour": [
+    "Early call >= 28 s, approach >= 10 s, final >= 2 s before the manoeuvre",
+    "At 70 mph the approach call precedes the 300-yard countdown marker"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [],
+   "runs_in": "app/src/test/java/com/drivemate/app/SpeechTimingTest.java",
+   "verified": {
+    "by": "unit simulation at 1 Hz",
+    "date": "2026-11-30",
+    "source": "SpeechTimingTest"
+   },
+   "verification_note": "",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "MW-INTERCHANGE-01",
+   "title": "Motorway-to-motorway interchange with closely spaced exits",
+   "kind": "motorway-interchange",
+   "location": {
+    "candidate": "M60/M56 or M6/M62 (to be chosen with the owner)"
+   },
+   "data_source": null,
+   "expected_behaviour": [
+    "Correct lane at least 30 s before the split",
+    "No contradictory instructions"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [
+    "No scenario data yet"
+   ],
+   "runs_in": null,
+   "verified": null,
+   "verification_note": "Planned: needs verified lane layout source",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "PAR-CARRIAGEWAY-01",
+   "title": "Parallel carriageway / slip road beside the main road",
+   "kind": "parallel-roads",
+   "location": {
+    "candidate": "A34 Kingsway / A555 (to be chosen)"
+   },
+   "data_source": null,
+   "expected_behaviour": [
+    "Zero seconds matched to the wrong carriageway",
+    "No false reroute"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [
+    "Route-only matching; parallel-road risk class (backlog B05)"
+   ],
+   "runs_in": null,
+   "verified": null,
+   "verification_note": "Planned: needs a recorded GPS trace",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "RB-MULTILANE-01",
+   "title": "Multi-lane roundabout with lane-specific exits",
+   "kind": "roundabout",
+   "location": {
+    "candidate": "to be chosen with the owner"
+   },
+   "data_source": null,
+   "expected_behaviour": [
+    "Correct exit number",
+    "Lane advice only where verified"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [],
+   "runs_in": null,
+   "verified": null,
+   "verification_note": "Planned",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  }
+ ]
+}

@@ -1,0 +1,544 @@
+{
+  "schema": 1,
+  "items": [
+    {
+      "id": "B01",
+      "title": "Verify #120/#122 on the owner's phone (names, seams, service lanes, arrows, parks)",
+      "feature": "map-style",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 2,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 3,
+        "evidence": 3,
+        "complexity": 1,
+        "risk": 1
+      },
+      "why": "Owner screenshots showed no names and seams; fixes are CI-verified only",
+      "acceptance_test": "Owner screenshot at the comparison spot shows names, smooth roads, thin lane, arrow, green park",
+      "status": "open",
+      "refs": [
+        "#122",
+        "#123"
+      ]
+    },
+    {
+      "id": "B02",
+      "title": "Offline router destination snapping avoids exit-only / blocked ways",
+      "feature": "route-offline",
+      "safety_critical": true,
+      "scores": {
+        "safety": 3,
+        "accuracy": 3,
+        "user_benefit": 2,
+        "frequency": 2,
+        "competitive": 1,
+        "evidence": 2,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Same gap fixed in LocalRoutingPilot (#113) and the map route check (#34/#35); verified 30 Nov by code review: DmTileEngine.nearestCandidates requires an incoming car edge, build_uk_roads.access drops private/permit/delivery ways",
+      "acceptance_test": "Unit test with an exit-only destination way; drive lab arrives at an enterable junction",
+      "status": "done",
+      "refs": [
+        "#113"
+      ]
+    },
+    {
+      "id": "B03",
+      "title": "Speed-limit truth set and confidence grading",
+      "feature": "speed-limits",
+      "safety_critical": true,
+      "scores": {
+        "safety": 3,
+        "accuracy": 3,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 2,
+        "evidence": 1,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Limits shown with no measured accuracy; OSM UK maxspeed coverage incomplete; done: unit-less/non-posted UK values now unknown, confidence grades; open: truth set",
+      "acceptance_test": "Verified segments (source/date); agreement and unknown-rate reported; no shown limit contradicts a verified record",
+      "status": "in-progress",
+      "refs": []
+    },
+    {
+      "id": "B04",
+      "title": "Difficult-junction library (Five Ways, two motorway interchanges, a slip-road/parallel carriageway)",
+      "feature": "junctions",
+      "safety_critical": true,
+      "scores": {
+        "safety": 3,
+        "accuracy": 3,
+        "user_benefit": 2,
+        "frequency": 2,
+        "competitive": 2,
+        "evidence": 1,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "No verified-expectation scenarios for complex junctions; instruction requires one; library started: docs/quality-lab/scenarios.json (7 running, 3 planned)",
+      "acceptance_test": "Each scenario has id, geometry source, expected sequence/lanes, data date; runs in the drive lab",
+      "status": "in-progress",
+      "refs": []
+    },
+    {
+      "id": "B05",
+      "title": "Map-matching robustness at parallel roads and slip roads",
+      "feature": "map-matching",
+      "safety_critical": true,
+      "scores": {
+        "safety": 3,
+        "accuracy": 3,
+        "user_benefit": 2,
+        "frequency": 2,
+        "competitive": 2,
+        "evidence": 1,
+        "complexity": 3,
+        "risk": 2
+      },
+      "why": "Route-only matching; parallel-road confusion is a known industry failure class; measured 1 Dec (ParallelRoadMatchTest): 16 s for a road 20-40 m away; shorter lost-match waits for recorded real drives",
+      "acceptance_test": "Library scenarios: zero wrong-carriageway seconds; compare with HMM prototype on the same traces",
+      "status": "in-progress",
+      "refs": []
+    },
+    {
+      "id": "B06",
+      "title": "National offline routing: fix candidate connectivity (Drivemate-map #33)",
+      "feature": "route-national",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 2,
+        "user_benefit": 3,
+        "frequency": 2,
+        "competitive": 3,
+        "evidence": 3,
+        "complexity": 3,
+        "risk": 2
+      },
+      "why": "National acceptance failing; long trips need a TomTom key",
+      "acceptance_test": "Drivemate-map national-candidate passes for both encodings; device benchmark of reroute time",
+      "status": "open",
+      "refs": [
+        "Drivemate-map#33"
+      ]
+    },
+    {
+      "id": "B07",
+      "title": "Offline reroute time 20-35 s -> under 5 s",
+      "feature": "reroute",
+      "safety_critical": true,
+      "scores": {
+        "safety": 2,
+        "accuracy": 1,
+        "user_benefit": 3,
+        "frequency": 2,
+        "competitive": 3,
+        "evidence": 3,
+        "complexity": 3,
+        "risk": 2
+      },
+      "why": "Measured 30 Nov: missed-turn reroute 1,563 ms on the CI phone (old 20-35 s figure was stale)",
+      "acceptance_test": "Drive lab missed-turn: new route within 5 s, 3-run median",
+      "status": "done",
+      "refs": []
+    },
+    {
+      "id": "B08",
+      "title": "Phone-sized emulator benchmark pass (1080x2400 @ ~2.6x)",
+      "feature": "map-engine",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 2,
+        "user_benefit": 2,
+        "frequency": 3,
+        "competitive": 1,
+        "evidence": 3,
+        "complexity": 1,
+        "risk": 1
+      },
+      "why": "CI is 320x640 density 1, so density-dependent styling is never exercised on device; phone-display job (pixel_6) runs nightly + dispatch with its own baseline; it found the names-blink bug",
+      "acceptance_test": "Second benchmark pass with its own baseline; existing gates unchanged",
+      "status": "done",
+      "refs": []
+    },
+    {
+      "id": "B09",
+      "title": "Voice instruction timing limits per road speed",
+      "feature": "voice",
+      "safety_critical": true,
+      "scores": {
+        "safety": 2,
+        "accuracy": 2,
+        "user_benefit": 2,
+        "frequency": 3,
+        "competitive": 2,
+        "evidence": 1,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Timing not measured; SpeechTimingTest locks early>=28 s, approach>=10 s, final>=2 s at 10-78 mph",
+      "acceptance_test": "Drive lab logs distance-before-manoeuvre; limits per speed band; failures fail CI",
+      "status": "done",
+      "refs": []
+    },
+    {
+      "id": "B10",
+      "title": "After-journey problem reports (speed limit, lane, missing road, wrong route)",
+      "feature": "diagnostics",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 2,
+        "user_benefit": 2,
+        "frequency": 2,
+        "competitive": 2,
+        "evidence": 2,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Defects reach developers only via the owner",
+      "acceptance_test": "Report screen reachable only when parked/after arrival; reports exported without precise journeys",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B11",
+      "title": "Accessibility module: TalkBack labels, 200% font, contrast",
+      "feature": "accessibility",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 0,
+        "user_benefit": 2,
+        "frequency": 2,
+        "competitive": 1,
+        "evidence": 1,
+        "complexity": 1,
+        "risk": 1
+      },
+      "why": "Untested; audit on every replay; main screen: 0 unlabelled, 0 small targets after #132 (header text left for the owner)",
+      "acceptance_test": "Automated check on main screens: no missing labels, no clipped text, contrast >= 4.5:1 for text",
+      "status": "done",
+      "refs": []
+    },
+    {
+      "id": "B12",
+      "title": "Route preferences (avoid motorways/ferries/unpaved) via road class per edge",
+      "feature": "route-preferences",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 1,
+        "user_benefit": 2,
+        "frequency": 2,
+        "competitive": 2,
+        "evidence": 3,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Disabled because data lacks road class",
+      "acceptance_test": "Router honours preference in unit + drive lab; new pinned map hash",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B13",
+      "title": "UK zones and tolls (ULEZ/CAZ/congestion charge, Dartford, M6 Toll)",
+      "feature": "route-vehicle",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 1,
+        "user_benefit": 3,
+        "frequency": 2,
+        "competitive": 3,
+        "evidence": 2,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Missing; high UK relevance",
+      "acceptance_test": "Route avoids/flags zones and tolls on verified test routes",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B14",
+      "title": "Android Auto (Car App Library, navigation category)",
+      "feature": "android-auto",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 0,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 3,
+        "evidence": 2,
+        "complexity": 3,
+        "risk": 2
+      },
+      "why": "Missing; leading apps support it",
+      "acceptance_test": "Prototype on the Desktop Head Unit; Google category approval required",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B15",
+      "title": "Schedule the F-Droid competitor replay lab weekly and record findings",
+      "feature": "map-engine",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 1,
+        "user_benefit": 1,
+        "frequency": 2,
+        "competitive": 2,
+        "evidence": 2,
+        "complexity": 1,
+        "risk": 1
+      },
+      "why": "Exists but manual; last run 24 Nov",
+      "acceptance_test": "Weekly run; findings summarised into the inventory competitor fields",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B16",
+      "title": "ETA accuracy measurement (consented, on-device aggregate)",
+      "feature": "eta",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 2,
+        "user_benefit": 2,
+        "frequency": 3,
+        "competitive": 2,
+        "evidence": 1,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Not measured",
+      "acceptance_test": "p50/p95 ETA error per journey class in diagnostics",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B17",
+      "title": "Benchmark signature tolerance calibration (A/A pair)",
+      "feature": "map-engine",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 1,
+        "user_benefit": 0,
+        "frequency": 3,
+        "competitive": 0,
+        "evidence": 2,
+        "complexity": 1,
+        "risk": 1
+      },
+      "why": "Tolerance chosen before real captures existed; A/A 30 Nov (#123 run 46531092065 vs #124 run 46537121587, identical app code): 0/20 views changed in both fixtures, max 0.2% cells (limit 1%), route share within 8% (gate 75%), draw p95 noise up to +8 ms",
+      "acceptance_test": "Two runs of the same commit report 0 changed views",
+      "status": "done",
+      "refs": []
+    },
+    {
+      "id": "B18",
+      "title": "Curved street names along bends",
+      "feature": "street-names",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 0,
+        "user_benefit": 2,
+        "frequency": 3,
+        "competitive": 2,
+        "evidence": 2,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Google curves names; ours are straight",
+      "acceptance_test": "Names on curved roads follow the road within 10 deg",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B19",
+      "title": "Zoom-14 first-tile flake (NativeMapRendererDeviceTest)",
+      "feature": "startup",
+      "safety_critical": false,
+      "scores": {
+        "safety": 0,
+        "accuracy": 1,
+        "user_benefit": 1,
+        "frequency": 3,
+        "competitive": 0,
+        "evidence": 3,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Frequent CI reruns; 5 occurrences on 30 Nov-1 Dec; #130 now reports how late roads appear",
+      "acceptance_test": "10 consecutive green runs without rerun; 500 ms gate unchanged",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B20",
+      "title": "Smaller header and home panel so more map shows",
+      "feature": "layouts",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 0,
+        "user_benefit": 2,
+        "frequency": 3,
+        "competitive": 2,
+        "evidence": 2,
+        "complexity": 1,
+        "risk": 1
+      },
+      "why": "Owner screenshot: ~45% of screen is map vs ~63% Google",
+      "acceptance_test": "Map share of screen measured before/after; owner approval of layout",
+      "status": "open",
+      "refs": []
+    },
+    {
+      "id": "B21",
+      "title": "Cold first offline route 6-7 s after app start",
+      "feature": "route-offline",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 0,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 2,
+        "evidence": 3,
+        "complexity": 2,
+        "risk": 1
+      },
+      "why": "Measured: 7 fresh-process searches of 2,865 junctions took 6.1-6.9 s on the CI emulator; warm searches ~0.1 s; cause: each road cell is up to 24 MB of JSON (routing graph + display geometry + places) parsed into an object graph before routing. Design (needs owner approval, both repos, new pins): split packs into compact binary routing cells (DMB1, already readable by BinaryRoutingTile) and display/search cells parsed only when drawn or searched; measure cold first route and peak heap before/after on CI and a phone",
+      "acceptance_test": "Cold first route under 2 s on the CI emulator (3-run median) without raising peak heap",
+      "status": "open",
+      "refs": [
+        "Drivemate-map#33"
+      ]
+    },
+    {
+      "id": "B22",
+      "title": "Street names blink off when map tiles arrive",
+      "feature": "street-names",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 2,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 3,
+        "evidence": 3,
+        "complexity": 1,
+        "risk": 1
+      },
+      "why": "Found by the phone-sized benchmark; fixed in 2.3.7: names placed but not drawn 8/40 -> 0/40 views",
+      "acceptance_test": "Phone-sized benchmark: no view with names placed but none drawn",
+      "status": "done",
+      "refs": [
+        "#126"
+      ]
+    },
+    {
+      "id": "B23",
+      "title": "Preferred lane from the next manoeuvre; keep-lane 'continue straight' prompts",
+      "feature": "junctions",
+      "safety_critical": true,
+      "scores": {
+        "safety": 3,
+        "accuracy": 3,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 3,
+        "evidence": 2,
+        "complexity": 2,
+        "risk": 2
+      },
+      "why": "Owner request 1 Dec: of two right-turn lanes highlight the left one when the next turn is a left (others stay lit); on multi-lane roads where a lane turns off, say continue straight with the lanes to use",
+      "acceptance_test": "PreferredLaneGuidanceTest (preferred lane, keep-lane step, phrases); owner drive check",
+      "status": "in-progress",
+      "refs": [
+        "claude/lane-guidance"
+      ]
+    },
+    {
+      "id": "B24",
+      "title": "Motorway wording: merge onto <M-number>, continue straight, take the (2nd) exit towards <signs>",
+      "feature": "junctions",
+      "safety_critical": true,
+      "scores": {
+        "safety": 3,
+        "accuracy": 3,
+        "user_benefit": 3,
+        "frequency": 2,
+        "competitive": 3,
+        "evidence": 2,
+        "complexity": 2,
+        "risk": 2
+      },
+      "why": "Owner request 1 Dec. Slip road joining = merge; a road that becomes the motorway = continue straight; exit = take the exit (counted when another slip left on that side since the last instruction) unless every lane already exits",
+      "acceptance_test": "PreferredLaneGuidanceTest motorway cases; drive-lab M60 route; owner drive check. Limit: a slip that becomes its own lane (lane gain) still says merge (needs the main carriageway's lane count from the engine)",
+      "status": "in-progress",
+      "refs": [
+        "claude/lane-guidance"
+      ]
+    },
+    {
+      "id": "B25",
+      "title": "Whole roundabout in view, approach lanes by overall turn, closer zoom at turns",
+      "feature": "junctions",
+      "safety_critical": true,
+      "scores": {
+        "safety": 2,
+        "accuracy": 3,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 3,
+        "evidence": 2,
+        "complexity": 2,
+        "risk": 2
+      },
+      "why": "Owner request 1 Dec: roundabouts displayed whole with lane guidance at the entry; zoom gives a clear look at turns",
+      "acceptance_test": "PreferredLaneGuidanceTest roundabout/framing/camera cases; display benchmark route visibility gate",
+      "status": "in-progress",
+      "refs": [
+        "claude/lane-guidance"
+      ]
+    },
+    {
+      "id": "B26",
+      "title": "Immersive 3D camera (TomTom-like) with the live car and next turns always in view",
+      "feature": "map-engine",
+      "safety_critical": false,
+      "scores": {
+        "safety": 1,
+        "accuracy": 2,
+        "user_benefit": 3,
+        "frequency": 3,
+        "competitive": 3,
+        "evidence": 1,
+        "complexity": 2,
+        "risk": 2
+      },
+      "why": "Owner request 1 Dec: driver's-eye 3D guidance, marker stays live so what's next is always visible",
+      "acceptance_test": "PreferredLaneGuidanceTest immersive camera; benchmark screenshots in Immersive mode; owner phone check",
+      "status": "in-progress",
+      "refs": [
+        "claude/lane-guidance"
+      ]
+    }
+  ]
+}

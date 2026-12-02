@@ -1,0 +1,1378 @@
+{
+ "schema": 1,
+ "updated": "2026-11-30",
+ "app_version": "2.3.7 (main dd7cfec)",
+ "features": [
+  {
+   "id": "route-online",
+   "area": "routing",
+   "name": "Online traffic-aware routing (TomTom)",
+   "components": [
+    "OnlineFirst",
+    "TomTomApi",
+    "SessionRouting",
+    "RouteUpdatePolicy"
+   ],
+   "how": "With the owner's saved TomTom key and consent, routes and ETAs come from TomTom's traffic-aware routing; any failure falls back to offline.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TomTomEmptyRouteTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TomTomRouteIntelligenceTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RouteUpdatePolicyTest.java"
+    },
+    {
+     "kind": "owner-drive",
+     "ref": "Owner drives with screen recordings (notes)"
+    }
+   ],
+   "weaknesses": [
+    "Needs a user-supplied key; no traffic without it",
+    "Route quality inherits TomTom; not independently measured"
+   ],
+   "competitor": {
+    "strongest": "Google Maps / Waze (traffic)",
+    "ours": "insufficient-evidence",
+    "basis": "No matched route/ETA comparison recorded"
+   },
+   "better_technology": "",
+   "next": "Add ETA-accuracy logging (predicted vs actual, consented, on device)"
+  },
+  {
+   "id": "route-offline",
+   "area": "routing",
+   "name": "Offline on-device routing",
+   "components": [
+    "NativeRegionalRouter",
+    "DmTileEngine",
+    "LongCostTable",
+    "TurnPenalty",
+    "StartSnap"
+   ],
+   "how": "Bounded A* over small regional OSM packs (<=0.15x0.10 deg) on the phone, with turn penalties and direction-aware start snapping.",
+   "status": "adequate",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TurnPenaltyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/StartSnapTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/OfflineRoutingPilotTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Small regions only",
+    "Cold first route after app start: 6.1-6.9 s on the CI emulator (7 fresh-process searches of 2,865 junctions, main d085191 run 46530821593); cause: reading, verifying, unzipping and parsing JSON road tiles",
+    "Destination snapping verified by code review only (no device regression test): destinations need an incoming legal car edge; private/permit/delivery ways are dropped by the map compiler"
+   ],
+   "competitor": {
+    "strongest": "OsmAnd / Organic Maps (offline)",
+    "ours": "inferior",
+    "basis": "Coverage and reroute time; F-Droid lab apps route nationally offline"
+   },
+   "better_technology": "Binary graph tiles; contraction hierarchies (OSRM/GraphHopper style) for national scale",
+   "next": "Binary road tiles (Drivemate-map #33) or background tile warm-up; measure cold first route on a phone"
+  },
+  {
+   "id": "route-national",
+   "area": "routing",
+   "name": "National offline road graph",
+   "components": [
+    "BinaryRoutingTile",
+    "DmCellPlanner",
+    "LocalRoutingPack"
+   ],
+   "how": "Candidate UK-wide graph (DMB1 binary cells, crossing costs) and a UK Valhalla build exist in Drivemate-map; not used for live driving.",
+   "status": "incomplete",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/BinaryRoutingTileTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/DmCellPlannerTest.java"
+    },
+    {
+     "kind": "ci",
+     "ref": "Drivemate-map national-candidate check failing (both encodings; start disconnected)"
+    }
+   ],
+   "weaknesses": [
+    "National acceptance workflow failing since 24 Nov",
+    "Long trips depend on TomTom key"
+   ],
+   "competitor": {
+    "strongest": "OsmAnd / Organic Maps",
+    "ours": "missing",
+    "basis": "No national offline routing in production"
+   },
+   "better_technology": "Valhalla (already built for UK) as an offline comparator/oracle in the lab",
+   "next": "Fix candidate snapping/connectivity in Drivemate-map, then benchmark on device"
+  },
+  {
+   "id": "reroute",
+   "area": "routing",
+   "name": "Rerouting after leaving the route",
+   "components": [
+    "ReroutePolicy",
+    "RerouteStart",
+    "RouteUpdatePolicy"
+   ],
+   "how": "Reroutes a few seconds after the car is clearly off the route, from the smoothed position when it agrees with the raw fix.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/ReroutePolicyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RerouteReplayTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "Drive lab missed-turn reroute 1,563 ms (main d085191, run 46530821593)"
+    }
+   ],
+   "weaknesses": [
+    "No measured false-reroute rate"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Drive lab passes; no matched timing comparison"
+   },
+   "better_technology": "",
+   "next": "Record false reroutes and time-to-new-route as limits in the drive lab"
+  },
+  {
+   "id": "route-alternatives",
+   "area": "routing",
+   "name": "Alternative routes",
+   "components": [
+    "AlternativeRoutes"
+   ],
+   "how": "A second search with the first route's roads made more expensive; rules decide whether to offer it.",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/AlternativeRoutesTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No device or quality measurement"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Add an alternatives scenario to the drive lab"
+  },
+  {
+   "id": "route-preferences",
+   "area": "routing",
+   "name": "Route preferences (avoid motorways/ferries/unpaved)",
+   "components": [
+    "RoutePreferences"
+   ],
+   "how": "Disabled on purpose: offline tiles carry no road class per edge, so preferences cannot be honoured.",
+   "status": "incomplete",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RoutePreferencesTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Needs road class per edge in Drivemate-map + new pinned hash"
+   ],
+   "competitor": {
+    "strongest": "Google Maps / TomTom GO",
+    "ours": "inferior",
+    "basis": "Competitors offer avoidances"
+   },
+   "better_technology": "",
+   "next": "Add road class per edge to the routing data"
+  },
+  {
+   "id": "route-multistop",
+   "area": "routing",
+   "name": "Multi-stop journeys",
+   "components": [],
+   "how": "Not implemented.",
+   "status": "missing",
+   "evidence": [],
+   "weaknesses": [
+    "No waypoints"
+   ],
+   "competitor": {
+    "strongest": "Google Maps / TomTom GO",
+    "ours": "missing",
+    "basis": "Feature absent"
+   },
+   "better_technology": "",
+   "next": "Evaluate demand before building"
+  },
+  {
+   "id": "route-vehicle",
+   "area": "routing",
+   "name": "Vehicle restrictions (height/weight/width), tolls, LEZ/ULEZ, congestion charge, EV routing",
+   "components": [],
+   "how": "Not implemented.",
+   "status": "missing",
+   "evidence": [],
+   "weaknesses": [
+    "No vehicle profiles",
+    "No toll/zone awareness",
+    "No EV/charging routing"
+   ],
+   "competitor": {
+    "strongest": "Sygic / CoPilot (vehicle), ABRP (EV), Google (tolls/zones)",
+    "ours": "missing",
+    "basis": "Features absent"
+   },
+   "better_technology": "",
+   "next": "Prioritise UK clean-air/congestion zones and tolls first (wide UK impact); vehicle profiles later"
+  },
+  {
+   "id": "eta",
+   "area": "routing",
+   "name": "Arrival time",
+   "components": [
+    "GuidanceLogic",
+    "TripHeaderFormat"
+   ],
+   "how": "ETA from the route provider, kept steady on screen.",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/GuidanceLogicTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Drive lab only checks ETA does not jump >3 min",
+    "No predicted-vs-actual measurement"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not measured"
+   },
+   "better_technology": "",
+   "next": "On-device ETA error log (consented), report p50/p95"
+  },
+  {
+   "id": "gps-filter",
+   "area": "positioning",
+   "name": "Location fix filtering",
+   "components": [
+    "LocationHub",
+    "LocationPipeline",
+    "FixQualityPolicy",
+    "LocationThresholds",
+    "LocationRatePolicy",
+    "MapStartupPolicy"
+   ],
+   "how": "One process-wide pipeline decides which fixes are usable (age, accuracy, jumps), never routes from an old remembered location.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/FixQualityPolicyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/LocationPipelineTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/LocationReplayTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MapStartupPolicyTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Rules not yet measured against real poor-signal traces"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Add recorded poor-signal traces (urban canyon) to replay tests"
+  },
+  {
+   "id": "heading",
+   "area": "positioning",
+   "name": "Heading",
+   "components": [
+    "HeadingFusion",
+    "CameraHeadingPolicy",
+    "GnssBands"
+   ],
+   "how": "GPS bearing fused with the rotation sensor when slow or noisy.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/HeadingFusionTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/CameraHeadingPolicyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/GnssBandsTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No device measurement of heading error"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Heading error from owner recordings at junctions"
+  },
+  {
+   "id": "dead-reckoning",
+   "area": "positioning",
+   "name": "Tunnels and GPS gaps",
+   "components": [
+    "DeadReckoner",
+    "RouteDeadReckoner",
+    "TunnelSpans"
+   ],
+   "how": "Moves the marker along the route (or straight) through short gaps, display only.",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/DeadReckonerTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RouteDeadReckonerTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TunnelSpansTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No real-tunnel validation"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Replay a recorded tunnel trace (e.g. Queensway/Mersey) in the drive lab"
+  },
+  {
+   "id": "map-matching",
+   "area": "positioning",
+   "name": "Map matching",
+   "components": [
+    "NavigationMatch",
+    "FreeDriveRoadMatch",
+    "RouteJoinPolicy",
+    "NavigationPositionEngine"
+   ],
+   "how": "Route-only matching while navigating; conservative free-drive road identity without nearest-road snapping.",
+   "status": "adequate",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NavigationMatchTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NavigationMatchForkTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/FreeDriveRoadMatchTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/ParallelRoadMatchTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Road 20-40 m beside the route detected only after 16 s (~500 m at 70 mph)",
+    "Road 15 m away with 15 m GPS accuracy indistinguishable",
+    "Not probabilistic (no HMM over the road network)"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "HMM map matching (Newson-Krumm) evaluated on recorded traces",
+   "next": "Parallel-carriageway and slip-road scenarios in the difficult-junction library"
+  },
+  {
+   "id": "marker-motion",
+   "area": "positioning",
+   "name": "Vehicle marker and camera motion",
+   "components": [
+    "SmoothFollowCamera",
+    "VehicleFilter",
+    "MapFollowPolicy",
+    "NavigationCamera"
+   ],
+   "how": "Frame-driven motion with short bounded prediction after trustworthy fixes; route-aware zoom and tilt.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/SmoothFollowCameraTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NavigationCameraTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TiltByZoomTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Real-phone smoothness only judged from owner videos"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Owner videos, no frame-timing numbers"
+   },
+   "better_technology": "",
+   "next": "Measure marker jitter from screen recordings (ffmpeg)"
+  },
+  {
+   "id": "speed-limits",
+   "area": "speed",
+   "name": "Speed limit display",
+   "components": [
+    "SpeedClusterView",
+    "SpeedClusterPolicy",
+    "MappedSpeedLimits",
+    "RouteIntelligence"
+   ],
+   "how": "Posted limit from TomTom route sections (online) or explicit OSM maxspeed tags; unknown and conditional values stay unknown. UK region rule: shown only with an explicit unit and at posted UK values (unit-less values were read as km/h; ~2,800 GB ways).",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/SpeedClusterPolicyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RouteIntelligenceTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MappedSpeedLimitsTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No ground-truth accuracy measurement yet (truth set pending)",
+    "Confidence grades not yet shown to the driver",
+    "Directional/conditional/variable limits shown as unknown"
+   ],
+   "competitor": {
+    "strongest": "TomTom GO / Waze",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Speed-limit truth set: verified segments with source/date; measure agreement and unknown rate"
+  },
+  {
+   "id": "speed-changes",
+   "area": "speed",
+   "name": "Upcoming speed limit changes",
+   "components": [
+    "SpeedChangeAwareness"
+   ],
+   "how": "Advance notice only for explicit adjacent route speed sections.",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/SpeedChangeAwarenessTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Notice distance not validated"
+   ],
+   "competitor": {
+    "strongest": "TomTom GO",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Include in speed-limit truth set"
+  },
+  {
+   "id": "enforcement",
+   "area": "speed",
+   "name": "Speed cameras and average-speed zones",
+   "components": [
+    "MappedEnforcement",
+    "MappedRoadside",
+    "RouteRoadsideAwareness"
+   ],
+   "how": "Mapped OSM enforcement relations only, never inferred; spoken after exact route association.",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MappedEnforcementTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RouteRoadsideAwarenessTest.java"
+    }
+   ],
+   "weaknesses": [
+    "OSM camera coverage in the UK is incomplete and unmeasured"
+   ],
+   "competitor": {
+    "strongest": "Waze",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Coverage measurement against a licensed/official list where legally available"
+  },
+  {
+   "id": "lanes",
+   "area": "guidance",
+   "name": "Lane guidance",
+   "components": [
+    "LaneTags",
+    "LaneGuidanceView"
+   ],
+   "how": "Lane display only from cleanly parsed OSM turn:lanes/lanes tags.",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/LaneTagsTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Depends on OSM tag coverage",
+    "No verified junction library",
+    "Timing for closely spaced manoeuvres untested"
+   ],
+   "competitor": {
+    "strongest": "Google Maps / TomTom GO",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Difficult-junction library with verified lane layouts"
+  },
+  {
+   "id": "junctions",
+   "area": "guidance",
+   "name": "Junction and roundabout guidance",
+   "components": [
+    "RoundaboutExits",
+    "JunctionDetail",
+    "JunctionIntelligence",
+    "JunctionManeuverView",
+    "NativeManeuvers",
+    "TurnBands",
+    "IntelligentGuidance"
+   ],
+   "how": "Conservative wording and exit counting; a wrong exit number is treated as worse than none.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RoundaboutExitsTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NativeManeuversRoundaboutTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TurnBandsTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/UTurnGuidanceTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/UkTurnDistanceTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No multi-lane roundabout or interchange scenarios with verified expectations"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Add Five Ways and two motorway interchanges to the difficult-junction library"
+  },
+  {
+   "id": "traffic",
+   "area": "traffic",
+   "name": "Live traffic and incidents",
+   "components": [
+    "LiveTrafficIncidents",
+    "RouteIntelligence"
+   ],
+   "how": "TomTom traffic in routes and incident details along the route (online, key required).",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/LiveTrafficIncidentsTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TrafficCauseTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Unavailable without a key",
+    "No measured freshness"
+   ],
+   "competitor": {
+    "strongest": "Waze / Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Record incident freshness and route-change stability"
+  },
+  {
+   "id": "voice",
+   "area": "voice",
+   "name": "Voice guidance",
+   "components": [
+    "VoiceOutput",
+    "VoiceQueue",
+    "NavigationAudioController",
+    "DrivingVoicePolicy",
+    "VoiceRouting",
+    "NavigationSpeechState"
+   ],
+   "how": "Android text-to-speech on phone speaker, Bluetooth media or hands-free channel, with audio focus and per-car memory.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/VoiceQueueTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/VoiceRoutingTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/DrivingVoicePolicyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/SpeechTimingTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Voice quality is the device TTS"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Speak-start latency on a real phone"
+  },
+  {
+   "id": "map-engine",
+   "area": "map",
+   "name": "GPU map engine",
+   "components": [
+    "GlBaseView",
+    "GlTessellator",
+    "NativeMapController",
+    "NativeMapView",
+    "GpuMeshDiskCache"
+   ],
+   "how": "DriveMate's own OpenGL ES 3 engine; tiles tessellated once off-thread; one draw path for map, names, markers and car.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/EngineComparisonTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/GlTessellatorTest.java"
+    },
+    {
+     "kind": "ci",
+     "ref": ".github/workflows/navigation-tests.yml"
+    },
+    {
+     "kind": "benchmark",
+     "ref": "Phone-sized nightly benchmark job (navigation-tests.yml phone-display, 1080x2400 @ 2.625x)"
+    }
+   ],
+   "weaknesses": [
+    "Timing noise between identical runs: up to +8 ms draw p95 (A/A 30 Nov); smaller differences are not evidence",
+    "Software GPU only; no real-device frame timing yet"
+   ],
+   "competitor": {
+    "strongest": "MapLibre (historic same-phone runs)",
+    "ours": "equal",
+    "basis": "First-roads time within MapLibre's range on the same CI phone (gpu-engine-benchmark doc)"
+   },
+   "better_technology": "",
+   "next": "Phone-sized emulator pass; real-device frame timing"
+  },
+  {
+   "id": "map-style",
+   "area": "map",
+   "name": "Road hierarchy, colours, parks, smooth lines",
+   "components": [
+    "MapLayers",
+    "NativeMvtDecoder",
+    "NativeMapScene",
+    "NativeBaseRenderer"
+   ],
+   "how": "Density-corrected styling zoom; minor roads fade in; service lanes thin; parks green; anti-aliased lines without seams (#120, #122).",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MapLayersTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NativeMvtDecoderTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RealShortbreadTileTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Not yet seen on the owner's phone after #120/#122",
+    "Cased palette at zoom 14+ may be too faint"
+   ],
+   "competitor": {
+    "strongest": "Google Maps (browse) / Waze (driving)",
+    "ours": "inferior",
+    "basis": "Owner screenshots 30 Nov (v2.3.5): no names, seams, wide service lanes"
+   },
+   "better_technology": "",
+   "next": "Owner phone screenshots at the same place after the next APK"
+  },
+  {
+   "id": "street-names",
+   "area": "map",
+   "name": "Street and place names",
+   "components": [
+    "NativeBaseRenderer",
+    "SdfLabelCache",
+    "SdfField",
+    "MapLayers"
+   ],
+   "how": "Collision-checked placement every ~120 ms; names follow roads; SDF text; names now decoded from Shortbread street_labels (#122). Placed names stay on screen when new map tiles arrive (2.3.7); before, every new base-map object hid them until re-placement.",
+   "status": "unverified",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RealShortbreadTileTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NativeMvtDecoderTest.java"
+    },
+    {
+     "kind": "benchmark",
+     "ref": "Phone-sized benchmark (pixel_6): views with names placed but none drawn 8/40 -> 0/40 (1 Dec, #126)"
+    }
+   ],
+   "weaknesses": [
+    "Owner phone check of 2.3.6/2.3.7 pending",
+    "Straight text only (no curved text along bends)"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "inferior",
+    "basis": "Owner screenshots 30 Nov: Google ~11 names, DriveMate 0"
+   },
+   "better_technology": "",
+   "next": "Phone check; then curved labels"
+  },
+  {
+   "id": "route-line",
+   "area": "map",
+   "name": "Route line",
+   "components": [
+    "GpuRoutePolicy",
+    "RouteRenderGeometry",
+    "DisplayPolyline"
+   ],
+   "how": "Full-detail route geometry, halo + casing + fill; progress shown without rebuilding geometry.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/GpuRoutePolicyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RouteRenderGeometryTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Route-follows-road accuracy not measured in metres"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Route-visibility gate only"
+   },
+   "better_technology": "",
+   "next": "Measure route-to-road offset with compare_reference_lines.py"
+  },
+  {
+   "id": "buildings",
+   "area": "map",
+   "name": "Buildings and 3D",
+   "components": [
+    "MapDetailPolicy",
+    "GlTessellator"
+   ],
+   "how": "OSM footprints, extruded close in when tilted.",
+   "status": "adequate",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MapDetailPolicyTest.java"
+    }
+   ],
+   "weaknesses": [
+    "OSM footprint coverage gaps (e.g. residential Cheadle)"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "inferior",
+    "basis": "Owner screenshots: Google shows every house"
+   },
+   "better_technology": "",
+   "next": "Contribute to OSM or add a licensed footprint source"
+  },
+  {
+   "id": "search",
+   "area": "search",
+   "name": "Search (postcode, address, places)",
+   "components": [
+    "OnlineFirst",
+    "PackSearch",
+    "UkSearch",
+    "PlacePrefixIndex",
+    "DriveMateProvider"
+   ],
+   "how": "TomTom search online; offline name search over installed packs; UK postcode normalisation.",
+   "status": "adequate",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/PackSearchTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/PlacePrefixIndexTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TomTomArrivalSearchTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Offline search only covers installed packs",
+    "No full UK address index offline"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "inferior",
+    "basis": "Offline address coverage"
+   },
+   "better_technology": "",
+   "next": "Search index in Drivemate-map (OS Open Names / AddressBase licensing review)"
+  },
+  {
+   "id": "destinations",
+   "area": "search",
+   "name": "Favourites, recents, arrival, entrances",
+   "components": [
+    "DestinationStore",
+    "ArrivalPolicy",
+    "RouteVia"
+   ],
+   "how": "Local-only favourites/recents; conservative arrival confirmation; entrance markers.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/ArrivalPolicyTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RouteViaTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Parking-aware destinations missing"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": ""
+  },
+  {
+   "id": "offline-maps",
+   "area": "offline",
+   "name": "Offline map packs and caches",
+   "components": [
+    "MapPacks",
+    "MapPackDownloader",
+    "MapPackCatalog",
+    "NativeRegionPacks",
+    "PmTilesReader",
+    "DriveTileServer",
+    "NativeTileSource"
+   ],
+   "how": "Pinned, SHA-256-verified, resumable downloads from Drivemate-map releases; range-read national display tiles.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MapPackTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/PmTilesReaderTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NativeRegionPacksTest.java"
+    },
+    {
+     "kind": "ci",
+     "ref": ".github/workflows/release-readiness.yml"
+    }
+   ],
+   "weaknesses": [
+    "Full offline coverage depends on packs being installed"
+   ],
+   "competitor": {
+    "strongest": "OsmAnd / Organic Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": ""
+  },
+  {
+   "id": "background",
+   "area": "app",
+   "name": "Background navigation and screen recreation",
+   "components": [
+    "NavigationService",
+    "NavigationSessionRuntime",
+    "DetachedNavigation",
+    "TripSession",
+    "DriveAnnouncements"
+   ],
+   "how": "One guidance engine (DetachedNavigation) runs for the whole trip with or without a screen; the foreground service keeps GPS and voice running and the screen only draws the engine's results.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TripSessionTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    }
+   ],
+   "weaknesses": [
+    "2-hour soak only on emulator"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": ""
+  },
+  {
+   "id": "settings",
+   "area": "app",
+   "name": "Settings",
+   "components": [
+    "SettingsScreen",
+    "SettingsGroups",
+    "DriveSettingsRepository"
+   ],
+   "how": "Nine groups, search box, hidden developer group.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/SettingsGroupsTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No UI test of every control"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Screen/control inventory test (section 36)"
+  },
+  {
+   "id": "music",
+   "area": "app",
+   "name": "In-car music controls",
+   "components": [
+    "MusicControl",
+    "MusicPolicy",
+    "MusicListenerService"
+   ],
+   "how": "Controls the playing media app via media sessions.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MusicPolicyTest.java"
+    }
+   ],
+   "weaknesses": [],
+   "competitor": {
+    "strongest": "Waze",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": ""
+  },
+  {
+   "id": "diagnostics",
+   "area": "app",
+   "name": "Diagnostics and problem reports",
+   "components": [
+    "DiagnosticsReport",
+    "RoutingStats",
+    "MapReview",
+    "SurveyNotes"
+   ],
+   "how": "Driver can share a plain-text snapshot (no coordinates); in-memory map review drafts.",
+   "status": "incomplete",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/DiagnosticsReportTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MapReviewTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No structured after-journey reporting (speed limit, lane, missing road)",
+    "No crash reporting"
+   ],
+   "competitor": {
+    "strongest": "Waze (reports)",
+    "ours": "inferior",
+    "basis": "Feature depth"
+   },
+   "better_technology": "",
+   "next": "After-journey report screen; opt-in, privacy-preserving crash capture"
+  },
+  {
+   "id": "accessibility",
+   "area": "app",
+   "name": "Accessibility",
+   "components": [
+    "MainActivity"
+   ],
+   "how": "Main screen audited on every replay at font scale 1.0 and 2.0 (AccessibilityAuditTest).",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/AccessibilityAuditTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Main screen only (settings, guidance and dialogs not yet audited)",
+    "Header 'UK NAV \u00b7 version' text 10 sp (owner decision with header size, B20)",
+    "No colour-contrast measurement yet"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not tested"
+   },
+   "better_technology": "",
+   "next": "Audit the guidance screen and settings; contrast ratios"
+  },
+  {
+   "id": "layouts",
+   "area": "app",
+   "name": "Landscape and tablet layouts",
+   "components": [
+    "MainActivity"
+   ],
+   "how": "Orientation unspecified; no layout tests.",
+   "status": "unverified",
+   "evidence": [],
+   "weaknesses": [
+    "Not tested"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not tested"
+   },
+   "better_technology": "",
+   "next": "Screenshot tests at landscape and tablet sizes"
+  },
+  {
+   "id": "android-auto",
+   "area": "app",
+   "name": "Android Auto",
+   "components": [],
+   "how": "Not implemented (CarPlay not applicable: Android app).",
+   "status": "missing",
+   "evidence": [],
+   "weaknesses": [
+    "No car display support"
+   ],
+   "competitor": {
+    "strongest": "Google Maps / Waze",
+    "ours": "missing",
+    "basis": "Feature absent"
+   },
+   "better_technology": "",
+   "next": "Evaluate Android for Cars App Library (navigation category needs Google approval)"
+  },
+  {
+   "id": "extras",
+   "area": "app",
+   "name": "Weather, fuel prices, EV charging",
+   "components": [],
+   "how": "Not implemented (POI filters only).",
+   "status": "missing",
+   "evidence": [],
+   "weaknesses": [],
+   "competitor": {
+    "strongest": "Google Maps / Waze",
+    "ours": "missing",
+    "basis": "Feature absent"
+   },
+   "better_technology": "",
+   "next": "Low priority until core navigation is verified"
+  },
+  {
+   "id": "telemetry",
+   "area": "app",
+   "name": "Production feedback and crash reporting",
+   "components": [],
+   "how": "None by design (privacy-first); manual diagnostics share only.",
+   "status": "missing",
+   "evidence": [],
+   "weaknesses": [
+    "Defects reach developers only via owner reports"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "missing",
+    "basis": "Feature absent"
+   },
+   "better_technology": "",
+   "next": "Opt-in, on-device aggregated counters; no precise journeys"
+  },
+  {
+   "id": "startup",
+   "area": "app",
+   "name": "Startup and first map",
+   "components": [
+    "MapStartupPolicy",
+    "MapLoadHealth",
+    "RoadDisplayHealth"
+   ],
+   "how": "Map shown before a verified driving fix; start redraw timed separately.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/MapLoadHealthTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RoadDisplayHealthTest.java"
+    },
+    {
+     "kind": "device",
+     "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    }
+   ],
+   "weaknesses": [
+    "Zoom-14 first-tile flake on cold emulator"
+   ],
+   "competitor": {
+    "strongest": "Google Maps",
+    "ours": "insufficient-evidence",
+    "basis": "Not compared"
+   },
+   "better_technology": "",
+   "next": "Investigate first-tile scheduling at zoom 14"
+  },
+  {
+   "id": "supply-chain",
+   "area": "security",
+   "name": "Build, dependency and release integrity",
+   "components": [],
+   "how": "Dependency lock review, action pinning, wrapper checksum, signed release workflow, APK distribution policy, map-lock hashes.",
+   "status": "excellent",
+   "evidence": [
+    {
+     "kind": "ci",
+     "ref": ".github/workflows/security.yml"
+    },
+    {
+     "kind": "ci",
+     "ref": ".github/workflows/apk-distribution-policy.yml"
+    },
+    {
+     "kind": "ci",
+     "ref": ".github/workflows/release-readiness.yml"
+    },
+    {
+     "kind": "ci",
+     "ref": ".github/workflows/signed-release.yml"
+    },
+    {
+     "kind": "unit",
+     "ref": "tools/test_release_workflow.py"
+    }
+   ],
+   "weaknesses": [],
+   "competitor": {
+    "strongest": "n/a",
+    "ours": "not-applicable",
+    "basis": "Internal"
+   },
+   "better_technology": "",
+   "next": "Keep"
+  },
+  {
+   "id": "privacy",
+   "area": "security",
+   "name": "Privacy",
+   "components": [
+    "DiagnosticsReport",
+    "TomTomApi"
+   ],
+   "how": "No analytics; key never logged; diagnostics carry no coordinates.",
+   "status": "good",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/DiagnosticsReportTest.java"
+    }
+   ],
+   "weaknesses": [
+    "No written data-flow inventory"
+   ],
+   "competitor": {
+    "strongest": "n/a",
+    "ours": "not-applicable",
+    "basis": "Internal"
+   },
+   "better_technology": "",
+   "next": "Data-flow inventory in the knowledge base"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+.gradle/
+.idea/
+local.properties
+**/build/
+*.iml
+*.apk
+*.jks
+*.keystore
+app/src/main/assets/world-z0-6.pmtiles
+app/src/main/assets/world-z0-6.pmtiles.downloading
+
+app/src/androidTest/assets/dmtiles-five-ways/
+five-ways-benchmark-work/

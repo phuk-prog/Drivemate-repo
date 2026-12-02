@@ -1,0 +1,73 @@
+package com.drivemate.app;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.location.Location;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+
+/** Route computation and replacement policy, independent of the presentation. */
+final class SessionRouting {
+    enum Kind { INSTALL, UNCERTAIN, MOVED, ALIGNMENT, OFFER_FASTER, OFFER_UNVERIFIED, NEAR_TURN, NO_SAVING }
+    static final class Decision {
+        final Kind kind;final int saving;
+        Decision(Kind kind,int saving){this.kind=kind;this.saving=saving;}
+    }
+    static TomTomApi.Route calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing)throws Exception{
+        SharedPreferences prefs=app.getSharedPreferences("drivemate_settings",Context.MODE_PRIVATE);
+        String key=prefs.getString("incident_enhancement_key","");
+        if(!NativeEnhancementPolicy.enabled(true,key))key="";
+        boolean online=true;
+        try{
+            ConnectivityManager cm=(ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if(cm!=null){Network n=cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);online=c!=null&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);}
+        }catch(SecurityException ignored){}
+        TomTomApi.Route result=OnlineFirst.route(key,start,end,online);
+        if(result==null)result=new NativeRegionalRouter(app).preview(start,end,bearing);
+        else{
+            // Online timing and traffic, drawn and followed on the local roads where a local pack has the same route.
+            TomTomApi.Route local=null;
+            try{local=new NativeRegionalRouter(app).preview(start,end,bearing);}catch(Exception noLocalCoverage){}
+            result=OnlineRouteOnLocalRoads.choose(result,local);
+        }
+        result.prepareBridge();return result;
+    }
+    static Decision assess(boolean first,boolean active,TomTomApi.Route oldRoute,TomTomApi.Route candidate,GeoMath.Point start,Location fix,boolean lostRoute,int mode,long now){
+        GeoMath.Progress old=null;boolean off=false;
+        if(!first&&active&&oldRoute!=null){
+            old=oldRoute.projectionIndex.project(start);
+            off=lostRoute||fix!=null&&fix.hasAccuracy()&&ReroutePolicy.offRoute(old.offRouteMetres,fix.getAccuracy());
+        }
+        GeoMath.Point current=fix==null?null:new GeoMath.Point(fix.getLatitude(),fix.getLongitude());
+        RouteUpdatePolicy.Gate gate=RouteUpdatePolicy.gate(first,active,oldRoute!=null,fix!=null&&fix.hasAccuracy(),fix==null?0:fix.getAccuracy(),
+                fix==null?Long.MAX_VALUE:now-fix.getTime(),current==null?Double.MAX_VALUE:GeoMath.distance(current,start),off,old==null?0:old.offRouteMetres);
+        switch(gate){
+            case RETAIN_UNCERTAIN_GPS:return new Decision(Kind.UNCERTAIN,0);
+            case RETAIN_GPS_MOVED:
+                if(current==null)return new Decision(Kind.MOVED,0);
+                GeoMath.Progress moved=candidate.projectionIndex.project(current);
+                if(!RouteUpdatePolicy.carIsOnNewRoute(moved.offRouteMetres,moved.alongMetres,fix.hasAccuracy()?fix.getAccuracy():99f))return new Decision(Kind.MOVED,0);
+                // A stale origin must not bypass the driver's alternative-route preference.
+                if(!off&&old!=null)break;
+                return new Decision(Kind.INSTALL,0);
+            case RETAIN_ALIGNMENT:return new Decision(Kind.ALIGNMENT,0);
+            case INSTALL:return new Decision(Kind.INSTALL,0);
+            default:break;
+        }
+        if(old==null)return new Decision(Kind.INSTALL,0);
+        boolean different=RouteIntelligence.genuinelyDifferentIndexed(oldRoute.motionIndex,old.alongMetres,candidate.motionIndex);
+        double remaining=Math.max(0,oldRoute.lengthMetres-old.alongMetres);
+        int oldSeconds=(int)Math.round(oldRoute.timeSeconds*remaining/Math.max(1,oldRoute.lengthMetres));
+        boolean fresh=now-oldRoute.fetchedAtMs<=480000;
+        int saving=fresh?RouteIntelligence.meaningfulSaving(oldSeconds,candidate.timeSeconds,different):0;
+        double next=-1;
+        for(double offset:oldRoute.instructionOffsets)if(offset>old.alongMetres){next=offset-old.alongMetres;break;}
+        switch(RouteUpdatePolicy.compare(different,saving,fresh,mode,next)){
+            case OFFER_FASTER:return new Decision(Kind.OFFER_FASTER,saving);
+            case OFFER_UNVERIFIED:return new Decision(Kind.OFFER_UNVERIFIED,0);
+            case RETAIN_NEAR_MANOEUVRE:return new Decision(Kind.NEAR_TURN,0);
+            case RETAIN_NO_SAVING:return new Decision(Kind.NO_SAVING,0);
+            default:return new Decision(Kind.INSTALL,0);
+        }
+    }
+}

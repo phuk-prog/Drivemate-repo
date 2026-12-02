@@ -1,0 +1,577 @@
+{
+ "schema": 1,
+ "modules": [
+  {
+   "n": 1,
+   "name": "Existing application audit",
+   "kind": "agent",
+   "status": "exists",
+   "implementation": [
+    "docs/quality-lab/inventory.json",
+    "tools/quality_lab.py"
+   ],
+   "inputs": "source tree, tests, CI results",
+   "outputs": "inventory.json status/evidence updates",
+   "success": "every feature has a status; no 'superior' without a measurement",
+   "schedule": "each improvement round"
+  },
+  {
+   "n": 2,
+   "name": "Competitor research",
+   "kind": "agent",
+   "status": "partial",
+   "implementation": [
+    "docs/quality-lab/inventory.json"
+   ],
+   "inputs": "public docs, reviews (licensed use only)",
+   "outputs": "competitor fields with sources",
+   "success": "claims cite sources; no marketing-only ratings",
+   "schedule": "monthly"
+  },
+  {
+   "n": 3,
+   "name": "Emerging technology research",
+   "kind": "agent",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "papers, open-source releases",
+   "outputs": "research backlog entries",
+   "success": "each entry: maturity, licence, cost, test plan",
+   "schedule": "monthly"
+  },
+  {
+   "n": 4,
+   "name": "Navigation intelligence",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/IntelligentGuidanceTest.java"
+   ],
+   "inputs": "route + map data",
+   "outputs": "guidance wording",
+   "success": "never invents exits/lanes/signs",
+   "schedule": "every PR"
+  },
+  {
+   "n": 5,
+   "name": "Routing accuracy",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java",
+    "app/src/androidTest/java/com/drivemate/app/OfflineRoutingPilotTest.java"
+   ],
+   "inputs": "fixed origin/destination set",
+   "outputs": "route length, legality checks",
+   "success": "no illegal turns; lengths within tolerance of oracle (Valhalla)",
+   "schedule": "every PR"
+  },
+  {
+   "n": 6,
+   "name": "Route optimisation",
+   "kind": "deterministic",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "route pairs vs Valhalla oracle",
+   "outputs": "time/length deltas",
+   "success": "no regression beyond tolerance",
+   "schedule": "every PR"
+  },
+  {
+   "n": 7,
+   "name": "Arrival time prediction",
+   "kind": "deterministic",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "consented predicted vs actual ETAs",
+   "outputs": "p50/p95 ETA error",
+   "success": "error trend not worsening",
+   "schedule": "weekly"
+  },
+  {
+   "n": 8,
+   "name": "GPS positioning",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/LocationReplayTest.java",
+    "app/src/test/java/com/drivemate/app/FixQualityPolicyTest.java"
+   ],
+   "inputs": "recorded fix traces",
+   "outputs": "accepted/rejected fixes",
+   "success": "known-bad fixes rejected; no false gaps",
+   "schedule": "every PR"
+  },
+  {
+   "n": 9,
+   "name": "Map matching",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/NavigationMatchForkTest.java"
+   ],
+   "inputs": "traces near forks/parallel roads",
+   "outputs": "matched road per second",
+   "success": "zero wrong-carriageway matches on library scenarios",
+   "schedule": "every PR"
+  },
+  {
+   "n": 10,
+   "name": "Speed limit accuracy",
+   "kind": "deterministic",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "speed-limit truth set (source, date, confidence)",
+   "outputs": "agreement %, unknown %",
+   "success": "no shown limit contradicts a verified record",
+   "schedule": "every PR"
+  },
+  {
+   "n": 11,
+   "name": "Speed limit transitions",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/SpeedChangeAwarenessTest.java"
+   ],
+   "inputs": "route speed sections",
+   "outputs": "notice distance",
+   "success": "notice >= agreed distance at road speed",
+   "schedule": "every PR"
+  },
+  {
+   "n": 12,
+   "name": "Speed camera warnings",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/MappedEnforcementTest.java"
+   ],
+   "inputs": "mapped enforcement",
+   "outputs": "warnings on route only",
+   "success": "no warning off-route",
+   "schedule": "every PR"
+  },
+  {
+   "n": 13,
+   "name": "Lane guidance",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/LaneTagsTest.java"
+   ],
+   "inputs": "difficult-junction library",
+   "outputs": "lane display per scenario",
+   "success": "matches verified layout or shows nothing",
+   "schedule": "every PR"
+  },
+  {
+   "n": 14,
+   "name": "Motorway navigation",
+   "kind": "deterministic",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "motorway scenarios",
+   "outputs": "instruction sequence/timing",
+   "success": "matches expected sequence",
+   "schedule": "every PR"
+  },
+  {
+   "n": 15,
+   "name": "Junction navigation",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/TurnBandsTest.java",
+    "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+   ],
+   "inputs": "junction scenarios",
+   "outputs": "wording, distance",
+   "success": "plain UK wording; no needless U-turn",
+   "schedule": "every PR"
+  },
+  {
+   "n": 16,
+   "name": "Roundabout navigation",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/RoundaboutExitsTest.java"
+   ],
+   "inputs": "roundabout scenarios",
+   "outputs": "exit number",
+   "success": "never a wrong exit number",
+   "schedule": "every PR"
+  },
+  {
+   "n": 17,
+   "name": "Traffic intelligence",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/LiveTrafficIncidentsTest.java"
+   ],
+   "inputs": "recorded TomTom responses",
+   "outputs": "incident handling",
+   "success": "route-relevant only",
+   "schedule": "every PR"
+  },
+  {
+   "n": 18,
+   "name": "Rerouting",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java",
+    "app/src/test/java/com/drivemate/app/RerouteReplayTest.java"
+   ],
+   "inputs": "missed-turn drives",
+   "outputs": "time to new route",
+   "success": "new route within limit; no oscillation",
+   "schedule": "every PR"
+  },
+  {
+   "n": 19,
+   "name": "Road hazard detection",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/RouteRoadsideAwarenessTest.java"
+   ],
+   "inputs": "mapped hazards",
+   "outputs": "route-associated alerts",
+   "success": "exact route association only",
+   "schedule": "every PR"
+  },
+  {
+   "n": 20,
+   "name": "Navigation line accuracy",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java",
+    "tools/report_display_benchmark.py"
+   ],
+   "inputs": "benchmark captures",
+   "outputs": "route visibility; route-to-road offset (planned)",
+   "success": "route never vanishes (gate); offset < road half-width (planned)",
+   "schedule": "every PR"
+  },
+  {
+   "n": 21,
+   "name": "Map rendering",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java",
+    "app/src/androidTest/java/com/drivemate/app/NativeMapRendererDeviceTest.java",
+    "tools/report_display_benchmark.py"
+   ],
+   "inputs": "20 fixed cameras x 2 fixtures",
+   "outputs": "signatures, counts, timings, full PNGs in log",
+   "success": "no unexplained visual change; route gate; roads at every zoom",
+   "schedule": "every PR"
+  },
+  {
+   "n": 22,
+   "name": "Map animations",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java"
+   ],
+   "inputs": "pan/zoom/tilt scenarios",
+   "outputs": "draw p95, gaps",
+   "success": "no regression beyond runner noise (3-run median)",
+   "schedule": "every PR"
+  },
+  {
+   "n": 23,
+   "name": "User interface improvement",
+   "kind": "agent",
+   "status": "partial",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/DmDrivingUiLabTest.java"
+   ],
+   "inputs": "screenshots, owner feedback",
+   "outputs": "proposals with before/after",
+   "success": "owner approval",
+   "schedule": "every PR"
+  },
+  {
+   "n": 24,
+   "name": "User experience improvement",
+   "kind": "manual",
+   "status": "partial",
+   "implementation": [],
+   "inputs": "owner drives and recordings",
+   "outputs": "frame analyses",
+   "success": "owner judgement",
+   "schedule": "per release"
+  },
+  {
+   "n": 25,
+   "name": "Voice navigation",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/VoiceQueueTest.java"
+   ],
+   "inputs": "drive lab speech log",
+   "outputs": "instruction distances",
+   "success": "per-speed timing limits (planned)",
+   "schedule": "every PR"
+  },
+  {
+   "n": 26,
+   "name": "Accessibility",
+   "kind": "deterministic",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "UI tree, font scale 200%, contrast",
+   "outputs": "violations",
+   "success": "none on main screens",
+   "schedule": "every PR"
+  },
+  {
+   "n": 27,
+   "name": "Offline navigation",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/OfflineRoutingPilotTest.java",
+    "tools/run_offline_routing_pilot.sh"
+   ],
+   "inputs": "network off",
+   "outputs": "route + guidance",
+   "success": "works with no network",
+   "schedule": "every PR"
+  },
+  {
+   "n": 28,
+   "name": "Battery optimisation",
+   "kind": "manual",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "device battery stats during a drive",
+   "outputs": "mAh per hour",
+   "success": "not worse than baseline",
+   "schedule": "per release"
+  },
+  {
+   "n": 29,
+   "name": "Application performance",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java",
+    "app/src/androidTest/java/com/drivemate/app/EngineComparisonTest.java"
+   ],
+   "inputs": "scripted camera moves",
+   "outputs": "frame timings",
+   "success": "within noise of baseline",
+   "schedule": "every PR"
+  },
+  {
+   "n": 30,
+   "name": "Device compatibility",
+   "kind": "deterministic",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "emulator matrix (phone sizes, API levels)",
+   "outputs": "pass/fail per device",
+   "success": "all pass",
+   "schedule": "weekly"
+  },
+  {
+   "n": 31,
+   "name": "CarPlay and Android Auto",
+   "kind": "manual",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "-",
+   "outputs": "-",
+   "success": "Android Auto not implemented; CarPlay not applicable",
+   "schedule": "every PR"
+  },
+  {
+   "n": 32,
+   "name": "Database optimisation",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "tools/verify_release_map_assets.py"
+   ],
+   "inputs": "routing SQLite/packs",
+   "outputs": "query timings, index use",
+   "success": "no query by edges.dst; bounded times",
+   "schedule": "every PR"
+  },
+  {
+   "n": 33,
+   "name": "API reliability",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "app/src/test/java/com/drivemate/app/TomTomEmptyRouteTest.java"
+   ],
+   "inputs": "recorded/failed responses",
+   "outputs": "fallback behaviour",
+   "success": "never crashes; falls back offline",
+   "schedule": "every PR"
+  },
+  {
+   "n": 34,
+   "name": "Data source quality",
+   "kind": "deterministic",
+   "status": "partial",
+   "implementation": [
+    "Drivemate-map:tools/compare_reference_lines.py",
+    "Drivemate-map:tools/verify_uk_graph.py"
+   ],
+   "inputs": "OSM snapshot vs reference lines",
+   "outputs": "metres offset, missing features",
+   "success": "reported per region",
+   "schedule": "every PR"
+  },
+  {
+   "n": 35,
+   "name": "Security and privacy",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    ".github/workflows/security.yml",
+    ".github/workflows/dependency-lock-review.yml",
+    "tools/check-action-pins.py"
+   ],
+   "inputs": "dependencies, actions, APK",
+   "outputs": "scan results",
+   "success": "no unreviewed dependency; pinned actions",
+   "schedule": "every PR"
+  },
+  {
+   "n": 36,
+   "name": "Driving simulation",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java",
+    "tools/run_drivemate_replay.sh"
+   ],
+   "inputs": "scripted routes, 1 Hz GPS",
+   "outputs": "per-second checks, frames",
+   "success": "all checks pass",
+   "schedule": "every PR"
+  },
+  {
+   "n": 37,
+   "name": "Real-world driving analysis",
+   "kind": "manual",
+   "status": "partial",
+   "implementation": [],
+   "inputs": "owner screen recordings",
+   "outputs": "tile sheets, per-frame diffs",
+   "success": "findings recorded in issues",
+   "schedule": "every PR"
+  },
+  {
+   "n": 38,
+   "name": "Automated defect investigation",
+   "kind": "agent",
+   "status": "partial",
+   "implementation": [
+    ".github/workflows/ci-failure-learning.yml"
+   ],
+   "inputs": "failed CI logs",
+   "outputs": "classified failure + likely cause",
+   "success": "known flakes recognised",
+   "schedule": "every PR"
+  },
+  {
+   "n": 39,
+   "name": "Code improvement",
+   "kind": "agent",
+   "status": "exists",
+   "implementation": [],
+   "inputs": "backlog item",
+   "outputs": "PR with tests",
+   "success": "CI green + benchmark comparison",
+   "schedule": "every PR"
+  },
+  {
+   "n": 40,
+   "name": "Regression testing",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    ".github/workflows/validate.yml",
+    ".github/workflows/navigation-tests.yml"
+   ],
+   "inputs": "every PR",
+   "outputs": "unit + device + replay",
+   "success": "all gates pass",
+   "schedule": "every PR"
+  },
+  {
+   "n": 41,
+   "name": "Independent safety verification",
+   "kind": "manual",
+   "status": "partial",
+   "implementation": [],
+   "inputs": "safety-relevant PRs",
+   "outputs": "separate review (not the implementing agent)",
+   "success": "owner approval before release",
+   "schedule": "every PR"
+  },
+  {
+   "n": 42,
+   "name": "Release quality assurance",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    ".github/workflows/signed-release.yml",
+    ".github/workflows/release-readiness.yml"
+   ],
+   "inputs": "main commit",
+   "outputs": "signed APK only after replay gate",
+   "success": "gate passes",
+   "schedule": "every PR"
+  },
+  {
+   "n": 43,
+   "name": "Product innovation",
+   "kind": "agent",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "inventory gaps, competitor matrix",
+   "outputs": "proposals with evidence plan",
+   "success": "owner approval",
+   "schedule": "monthly"
+  },
+  {
+   "n": 44,
+   "name": "Competitor replay lab (added)",
+   "kind": "deterministic",
+   "status": "exists",
+   "implementation": [
+    ".github/workflows/navigation-comparison-lab.yml",
+    "tools/run_navigation_lab.py"
+   ],
+   "inputs": "same GPS trace in OsmAnd, Organic Maps, CoMaps, Navit, Navi (F-Droid)",
+   "outputs": "screenshots + UI text per app",
+   "success": "runs; findings recorded",
+   "schedule": "weekly (currently manual)"
+  },
+  {
+   "n": 45,
+   "name": "Difficult-junction library (added)",
+   "kind": "deterministic",
+   "status": "missing",
+   "implementation": [],
+   "inputs": "verified scenarios (id, geometry, expected behaviour, source, date)",
+   "outputs": "pass/fail per scenario",
+   "success": "every confirmed defect becomes a scenario",
+   "schedule": "every PR"
+  }
+ ]
+}
