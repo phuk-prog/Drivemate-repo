@@ -35,6 +35,8 @@ for workflow in Path(".github/workflows").glob("*.yml"):
     if re.search(r"gh release (?:create|upload)",source):
         errors.append(f"{workflow}: release asset publication is forbidden by temporary-delivery policy")
     if workflow.name=="signed-release.yml" and "DRIVEMATE_ZIP_PASSWORD" in source:errors.append("Obsolete ZIP secret dependency")
-if official_count!=1:errors.append("Expected exactly one controlled signed APK artifact upload")
+# The signing job lives in phuk-prog/Drivemate-apk; a plain Drivemate-repo checkout must upload no APKs at all.
+expected=1 if Path(".github/workflows/signed-release.yml").exists() else 0
+if official_count!=expected:errors.append(f"Expected exactly {expected} controlled signed APK artifact upload(s)")
 if errors:sys.exit("\n".join(errors))
 print("APK distribution policy passed: only main-only certificate-verified signed APK may be uploaded; one-day native retention plus expiry cleanup.")

@@ -1,0 +1,43 @@
+name: Resolve proposed host dependency upgrades
+on:
+  pull_request:
+    paths: ['app/build.gradle', 'app/gradle.lockfile', 'build.gradle', '.github/workflows/dependency-lock-review.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lock-review-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  proposed-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Verify wrapper
+        run: echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+      - name: Resolve exact new lock without committing or publishing
+        run: |
+          ./gradlew --no-daemon :app:dependencies --write-locks > dependency-report.txt
+          git diff -- app/gradle.lockfile > dependency-lock.diff
+          echo 'LOCKFILE-BEGIN'
+          cat app/gradle.lockfile
+          echo 'LOCKFILE-END'
+          sha256sum app/gradle.lockfile
+          python3 tools/scan_dependencies.py app/gradle.lockfile
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: proposed-dependency-lock
+          path: |
+            app/gradle.lockfile
+            dependency-lock.diff
+            dependency-report.txt
+            dependency-security.json
+          if-no-files-found: error

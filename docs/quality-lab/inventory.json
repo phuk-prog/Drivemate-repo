@@ -1331,7 +1331,7 @@
     },
     {
      "kind": "ci",
-     "ref": ".github/workflows/signed-release.yml"
+     "ref": "Drivemate-apk:.github/workflows/signed-release.yml"
     },
     {
      "kind": "unit",

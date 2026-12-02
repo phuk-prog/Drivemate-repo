@@ -1,0 +1,62 @@
+name: CI failure learning
+on:
+  workflow_run:
+    workflows: [Validate DriveMate Android, Release readiness and map compatibility, APK distribution safety, Dependency security and wrapper integrity, Navigation replay and map integration]
+    types: [completed]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  review:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record failed steps and diagnostic next actions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          SOURCE_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          python3 - <<'PY'
+          import datetime as dt, json, os, subprocess
+          repo=os.environ["GITHUB_REPOSITORY"]
+          run=int(os.environ["SOURCE_RUN"])
+          attempt=int(os.environ["SOURCE_ATTEMPT"])
+          pages=json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=100","--paginate","--slurp"],text=True,timeout=90))
+          def seconds(step):
+              try:
+                  return round((dt.datetime.fromisoformat(step["completed_at"].replace("Z","+00:00"))-dt.datetime.fromisoformat(step["started_at"].replace("Z","+00:00"))).total_seconds(),1)
+              except (KeyError,TypeError,ValueError,AttributeError):return None
+          def hint(name):
+              name=name.lower()
+              if "map" in name or "fixture" in name or "obsolete" in name:return "Check pinned tag, exact asset availability and SHA-256 before retrying; never substitute latest."
+              if "replay" in name or "emulator" in name or "soak" in name:return "Inspect instrumentation, screenshots, cold-start latency and renderer logs; reproduce the failed assertion without weakening it."
+              if "sign" in name or "certificate" in name:return "Check protected release environment, version, certificate and package identity. Do not bypass signing."
+              if "dependenc" in name:return "Inspect lockfile and security scan evidence; fix dependency drift before rebuilding."
+              return "Inspect the failed step log, reproduce with the smallest relevant check, then add a regression before full validation."
+          jobs=[]
+          for page in pages:
+              for job in page.get("jobs",[]):
+                  steps=[{"name":s["name"],"conclusion":s.get("conclusion"),"seconds":seconds(s)} for s in job.get("steps",[])]
+                  failed=[{"step":s["name"],"next_action":hint(s["name"])} for s in steps if s["conclusion"]=="failure"]
+                  if job.get("conclusion")=="failure" and not failed:
+                      failed=[{"step":"Job setup or runner","next_action":"Inspect job-level runner failure before retrying."}]
+                  jobs.append({"job":job["name"],"id":job["id"],"conclusion":job.get("conclusion"),"seconds":seconds(job),"steps":steps,"failure_review":failed})
+          report={"source_run":run,"attempt":attempt,"commit":os.environ["SOURCE_SHA"],"jobs":jobs,"policy":"Classify evidence, fix cause, add regression, rerun smallest check then full gates. No automatic retry or threshold changes."}
+          with open("ci-failure-review.json","w") as f:json.dump(report,f,indent=2)
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              print(f"## Failure review: [run {run}](https://github.com/{repo}/actions/runs/{run}) (attempt {attempt})",file=f)
+              print("Inspect failed steps and the attached timing report. Suggested next actions are not confirmed root causes.",file=f)
+              for job in jobs:
+                  for failure in job["failure_review"]:
+                      print(f"- [Job {job['id']}](https://github.com/{repo}/actions/runs/{run}/job/{job['id']}): {failure['next_action']}",file=f)
+              print("Record the confirmed cause in the fixing PR and add a regression check before full validation.",file=f)
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-failure-review
+          path: ci-failure-review.json
+          if-no-files-found: error
+          retention-days: 90
