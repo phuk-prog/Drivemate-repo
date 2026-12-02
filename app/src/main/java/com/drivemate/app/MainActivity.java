@@ -1388,7 +1388,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         if (!navigating) {
             if (upcomingSpeedText != null) upcomingSpeedText.setVisibility(View.GONE);
-                    if(upcomingRoadsideText!=null)upcomingRoadsideText.setVisibility(View.GONE);
+            if(upcomingRoadsideText!=null)upcomingRoadsideText.setVisibility(View.GONE);
             if (laneGuidanceText != null) laneGuidanceText.setVisibility(View.GONE);
             if (trafficNoticeText != null) trafficNoticeText.setVisibility(View.GONE);
             if (rerouteSuggestionRow != null) rerouteSuggestionRow.setVisibility(View.GONE);
@@ -1582,7 +1582,7 @@ public final class MainActivity extends Activity implements LocationListener {
         view.setText(content);
         view.setTextColor(color);
         view.setTextSize(size);
-        if (bold) view.setTypeface(null, 1);
+        if (bold) view.setTypeface(null, android.graphics.Typeface.BOLD);
         return view;
     }
 
