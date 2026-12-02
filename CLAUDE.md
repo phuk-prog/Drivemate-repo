@@ -7,7 +7,7 @@ Orientation so sessions don't need to rediscover the repo. Keep this file short.
 - `app/src/test`, `app/src/androidTest` — unit / instrumented tests.
 - `tools/` — release, version and lab scripts (Python/shell). `tools/test_*.py` are their tests.
 - `docs/` — ~60 historical design notes. Read only the one named in the task; start from `docs/REPOSITORY-WORKFLOW.md`.
-- `.github/workflows/` — CI; edit only when the task is about CI.
+- `.github/workflows/` — test CI only; edit only when the task is about CI. All tests run here. APKs (temp-signed and signed releases) are built only in `phuk-prog/Drivemate-apk`, whose workflows check out this repo; nothing here may build or upload an APK.
 
 ## Rules of thumb (token saving)
 - Old release notes are in `docs/HISTORY.md`; don't read them or `docs/archive/` (old RC notes) unless asked.

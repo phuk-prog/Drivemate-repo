@@ -53,6 +53,8 @@ def ordered(items):
 def _path_ok(ref, map_repo):
     if ref.startswith("Drivemate-map:"):
         return map_repo is None or (map_repo / ref.split(":", 1)[1]).exists()
+    if ref.startswith("Drivemate-apk:"):
+        return True                                   # APK build/release workflows live in phuk-prog/Drivemate-apk
     if ref.startswith("#") or " " in ref or ref.startswith("Drivemate-map#"):
         return True                                   # a PR/issue number or a described observation
     return (ROOT / ref).exists()

@@ -529,7 +529,7 @@
    "kind": "deterministic",
    "status": "exists",
    "implementation": [
-    ".github/workflows/signed-release.yml",
+    "Drivemate-apk:.github/workflows/signed-release.yml",
     ".github/workflows/release-readiness.yml"
    ],
    "inputs": "main commit",

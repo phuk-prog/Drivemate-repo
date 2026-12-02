@@ -1,0 +1,230 @@
+name: Navigation replay and map integration
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '21 3 * * *'
+  workflow_run:
+    workflows: [DriveMate verified signed release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      endurance_only:
+        description: 'Run only the two-hour endurance test after signed APK generation'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ (github.event_name == 'workflow_run' || (github.event_name == 'workflow_dispatch' && inputs.endurance_only)) && format('navigation-endurance-{0}', github.event.workflow_run.head_sha || github.sha) || format('navigation-replay-{0}', github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_run' && !(github.event_name == 'workflow_dispatch' && inputs.endurance_only) }}
+jobs:
+  replay:
+    if: ${{ github.event_name != 'workflow_run' && (github.event_name != 'workflow_dispatch' || !inputs.endurance_only) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fast immutable map availability preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/verify_release_map_assets.py --metadata-only
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/src/main/assets/world-z0-6.pmtiles
+          key: world-map-${{ hashFiles('tools/fetch_pinned_map.py') }}
+      - name: Prepare pinned road fixtures
+        run: |
+          python3 tools/check_map_lock.py
+          python3 tools/fetch_pinned_map.py
+          python3 tools/prepare_offline_routing_pilot.py
+          python3 tools/prepare_dmtiles_pilot.py
+          sudo apt-get update -qq && sudo apt-get install -y osmium-tool
+          python3 tools/prepare_stockport_unified_app.py
+          python3 tools/prepare_five_ways_benchmark.py
+          python3 tools/prepare_navigation_lab.py --drivemate-only
+      - run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Offline and real UI replay
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash tools/run_offline_routing_pilot.sh && bash tools/run_unified_zoom_test.sh && bash tools/run_drivemate_replay.sh
+      - name: Compare to last successful baseline replay
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # PRs compare with their base branch (main, or the branch a stacked PR builds on); main compares with main.
+          BASELINE_BRANCH: ${{ github.base_ref || 'main' }}
+        run: |
+          python3 -m unittest discover -s tools -p test_report_display_benchmark.py
+          mkdir -p display-baseline
+          # A main baseline must come from main itself (push/nightly/dispatch), never from a pull request whose
+          # head branch happens to be called "main". A stacked PR's base branch is accepted from any event.
+          previous=$(gh run list --workflow navigation-tests.yml --branch "$BASELINE_BRANCH" --status success --limit 20 --json databaseId,event | python3 -c 'import json,sys,os; b=os.environ["BASELINE_BRANCH"]; print(next((str(x["databaseId"]) for x in json.load(sys.stdin) if str(x["databaseId"])!=os.environ["GITHUB_RUN_ID"] and (b!="main" or x["event"] in ("push","schedule","workflow_dispatch","workflow_run"))), ""))')
+          echo "Display baseline: branch $BASELINE_BRANCH, run ${previous:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$previous" ]; then
+            gh run download "$previous" --name navigation-test-evidence --dir display-baseline || true
+          fi
+          # --enforce: fails the replay if the route vanished from a camera where the baseline showed it.
+          python3 tools/report_display_benchmark.py unified-zoom-results/gpu-bench --output unified-zoom-results/display-report.json --baseline display-baseline/unified-zoom-results/gpu-bench --summary "$GITHUB_STEP_SUMMARY" --enforce
+          python3 tools/report_display_benchmark.py unified-zoom-results/gpu-bench-five-ways --output unified-zoom-results/display-report-five-ways.json --baseline display-baseline/unified-zoom-results/gpu-bench-five-ways --summary "$GITHUB_STEP_SUMMARY" --enforce
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: navigation-test-evidence
+          path: |
+            offline-pilot-results/
+            unified-zoom-results/
+            navigation-lab/evidence/
+            navigation-lab/trace.json
+            !**/*.apk
+            !**/*.aab
+            !**/*.apks
+            !**/*.xapk
+            !**/*.apkm
+            !**/*.zip
+          if-no-files-found: warn
+
+  phone-display:
+    # Phone-sized display benchmark (quality-lab B08): nightly and on demand only, own baseline; no PR gate changes.
+    if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.endurance_only) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/src/main/assets/world-z0-6.pmtiles
+          key: world-map-${{ hashFiles('tools/fetch_pinned_map.py') }}
+      - name: Prepare pinned road fixtures
+        run: |
+          python3 tools/check_map_lock.py
+          python3 tools/fetch_pinned_map.py
+          python3 tools/prepare_offline_routing_pilot.py
+          python3 tools/prepare_dmtiles_pilot.py
+          sudo apt-get update -qq && sudo apt-get install -y osmium-tool
+          python3 tools/prepare_stockport_unified_app.py
+          python3 tools/prepare_five_ways_benchmark.py
+      - run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Phone-sized display benchmark
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash tools/run_phone_display_benchmark.sh
+      - name: Compare to last successful phone-sized run
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p phone-baseline
+          # Earlier successful scheduled/dispatched main runs that produced phone evidence (newest first).
+          for run in $(gh run list --workflow navigation-tests.yml --branch main --status success --limit 15 --json databaseId,event | python3 -c 'import json,sys,os; print(" ".join(str(x["databaseId"]) for x in json.load(sys.stdin) if x["event"] in ("schedule","workflow_dispatch") and str(x["databaseId"])!=os.environ["GITHUB_RUN_ID"]))'); do
+            if gh run download "$run" --name phone-display-evidence --dir phone-baseline; then echo "Phone baseline: run $run" | tee -a "$GITHUB_STEP_SUMMARY"; break; fi
+          done
+          echo "## Phone-sized display benchmark (pixel_6 profile)" >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/report_display_benchmark.py phone-display-results/gpu-bench --output phone-display-results/display-report.json --baseline phone-baseline/gpu-bench --summary "$GITHUB_STEP_SUMMARY" --enforce
+          python3 tools/report_display_benchmark.py phone-display-results/gpu-bench-five-ways --output phone-display-results/display-report-five-ways.json --baseline phone-baseline/gpu-bench-five-ways --summary "$GITHUB_STEP_SUMMARY" --enforce
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: phone-display-evidence
+          path: phone-display-results/
+          if-no-files-found: warn
+
+  extended-soak:
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.endurance_only && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - name: Fast immutable map availability preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/verify_release_map_assets.py --metadata-only
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-read-only: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/src/main/assets/world-z0-6.pmtiles
+          key: world-map-${{ hashFiles('tools/fetch_pinned_map.py') }}
+      - name: Prepare pinned road fixtures
+        run: |
+          python3 tools/check_map_lock.py
+          python3 tools/fetch_pinned_map.py
+          python3 tools/prepare_offline_routing_pilot.py
+          python3 tools/prepare_dmtiles_pilot.py
+          sudo apt-get update -qq && sudo apt-get install -y osmium-tool
+          python3 tools/prepare_stockport_unified_app.py
+          python3 tools/prepare_navigation_lab.py --drivemate-only
+      - run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Two-hour navigation soak (emulator)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash tools/run_drivemate_soak.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: extended-navigation-soak-evidence
+          path: |
+            navigation-soak-results/
+            !**/*.apk
+            !**/*.aab
+            !**/*.apks
+            !**/*.xapk
+            !**/*.apkm
+            !**/*.zip
+          if-no-files-found: warn
