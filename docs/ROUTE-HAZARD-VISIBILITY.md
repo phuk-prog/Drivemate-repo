@@ -38,3 +38,19 @@ Validation:
   the production change be applied to Drivemate-apk for APK building.
 
 Rollback: revert the hazard visibility commit. This affects map overlays only.
+
+## GitHub verification recovery
+
+At head 394b3270517f5f7d630ca8b093ac9a3be5c257f4, GitHub run
+46988081703 passed dependency and wrapper verification (181 coordinates, no
+OSV findings). Run 46988081700 passed JVM tests but lint found pre-existing
+indentation, raw typeface-style and audio-device sentinel constants. Fix the
+indentation and use documented constants; reject unsupported audio modes before
+choosing a device type. No suppression or baseline was added.
+
+Run 46988081706 built Android test APKs and passed the new hazard overlay device
+test, four offline integration tests and initial map checks. It then failed on
+a script reference to the absent NativeMapRendererDeviceTest. Remove that obsolete
+invocation; the immediately following NativeMainMapDeviceTest continues to check
+the current renderer in the real application. The rest of the GPU/navigation
+suite remains enabled. Rerun the complete gates after these corrections.

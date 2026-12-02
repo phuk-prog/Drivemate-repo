@@ -10,9 +10,8 @@ for method in searchTypingAndPickingDoNotCrash actualStockportGpuRoadsAndRouteAt
   cat "unified-zoom-results/$method.txt" >> unified-zoom-results/instrumentation.txt
   grep -F 'OK (1 test)' "unified-zoom-results/$method.txt"
 done
-adb shell am force-stop com.drivemate.android.mapzoom
-adb shell am instrument -w -r -e class com.drivemate.app.NativeMapRendererDeviceTest com.drivemate.android.mapzoom.test/androidx.test.runner.AndroidJUnitRunner | tee unified-zoom-results/native-renderer.txt
-grep -F 'OK (1 test)' unified-zoom-results/native-renderer.txt
+# NativeMainMapDeviceTest below exercises the current GPU renderer through the real app.
+# The retired NativeMapRendererDeviceTest class is no longer in the source tree.
 adb shell am force-stop com.drivemate.android.mapzoom
 adb shell am instrument -w -r -e class com.drivemate.app.NativeMainMapDeviceTest com.drivemate.android.mapzoom.test/androidx.test.runner.AndroidJUnitRunner | tee unified-zoom-results/native-main-map.txt
 grep -F 'OK (1 test)' unified-zoom-results/native-main-map.txt
