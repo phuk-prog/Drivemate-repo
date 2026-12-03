@@ -26,6 +26,8 @@ public class TomTomFallbackDeviceTest {
     @Test public void optionalKeyCanBeEnabledAndRemovedOffline()throws Exception{
         Instrumentation ins=InstrumentationRegistry.getInstrumentation();Context app=ins.getTargetContext();
         assertNull(((ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetwork());
+        assertEquals("Emulator must grant location permission before opening the key dialog",android.content.pm.PackageManager.PERMISSION_GRANTED,
+                app.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION));
         SharedPreferences prefs=app.getSharedPreferences("drivemate_settings",Context.MODE_PRIVATE);
         prefs.edit().remove("incident_enhancement_key").putBoolean("incident_enhancement_consent",false).commit();
         MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(app,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

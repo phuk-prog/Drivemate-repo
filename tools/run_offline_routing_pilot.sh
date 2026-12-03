@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p offline-pilot-results
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+# UI acceptance starts the app; grant declared runtime permissions in this ephemeral emulator.
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
