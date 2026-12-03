@@ -2,7 +2,7 @@
 import hashlib,subprocess,sys,urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
-REF="2225e9311a7b26dd5803a0eb78de7f90e0749a53"  # UK search builder with unchanged pinned OSM source; map PR #53
+REF="f3171640192e830b93d8825f00e51ecab9316312"  # UK search builder with unchanged pinned OSM source; map PR #53
 work=ROOT/"stockport-unified-work";work.mkdir(exist_ok=True)
 for name in ("prepare_stockport_unified.py","compile_dmtiles.py","verify_unified_geometry.py","build_uk_roads.py","build_traffic_signals.py","test_traffic_signals.py","build_roadside_points.py","test_roadside_points.py","build_uk_search.py","test_build_uk_search.py"):
     with urllib.request.urlopen(f"https://raw.githubusercontent.com/phuk-prog/Drivemate-map/{REF}/tools/{name}",timeout=60) as r:data=r.read(2_000_001)

@@ -77,7 +77,7 @@ final class UkOfflineSearch {
             arguments.add(Double.toString(near.lon));arguments.add(Double.toString(near.lon));}
         try(Cursor cursor=open(context).rawQuery("SELECT p.label,p.detail,p.lat,p.lon FROM search JOIN place p ON p.id=search.docid WHERE search.tokens MATCH ? ORDER BY "+order+" LIMIT 100",arguments.toArray(new String[0]))){
             while(cursor.moveToNext()){
-                TomTomApi.Destination item=new TomTomApi.Destination(cursor.getString(0),cursor.getString(1),new GeoMath.Point(cursor.getDouble(2),cursor.getDouble(3)));
+                TomTomApi.Destination item=new TomTomApi.Destination(cursor.getString(0),cursor.getString(1)+" · Mapped location",new GeoMath.Point(cursor.getDouble(2),cursor.getDouble(3)));
                 boolean duplicate=false;
                 for(TomTomApi.Destination prior:out)if(prior.title.equalsIgnoreCase(item.title)&&GeoMath.distance(prior.point,item.point)<30){duplicate=true;break;}
                 if(!duplicate)out.add(item);
