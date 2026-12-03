@@ -10,7 +10,7 @@ for name in ("prepare_stockport_unified.py","compile_dmtiles.py","verify_unified
     (work/name).write_bytes(data)
 out=ROOT/"app/src/main/assets/dmtiles-stockport";out.mkdir(parents=True,exist_ok=True)
 subprocess.run([sys.executable,str(work/"test_traffic_signals.py")],check=True)
-subprocess.run([sys.executable,str(work/"test_roadside_points.py","build_uk_search.py","test_build_uk_search.py")],check=True)
+subprocess.run([sys.executable,str(work/"test_roadside_points.py")],check=True)
 subprocess.run([sys.executable,"-m","unittest","test_build_uk_search"],cwd=work,check=True)
 signals=ROOT/"app/src/main/assets/uk-traffic-signals.bin"
 roadside=ROOT/"app/src/main/assets/uk-roadside-points.bin"
