@@ -16,20 +16,17 @@ final class SessionRouting {
     static TomTomApi.Route calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing)throws Exception{
         SharedPreferences prefs=app.getSharedPreferences("drivemate_settings",Context.MODE_PRIVATE);
         String key=prefs.getString("incident_enhancement_key","");
-        if(!NativeEnhancementPolicy.enabled(true,key))key="";
-        boolean online=true;
+        if(!NativeEnhancementPolicy.enabled(prefs.getBoolean("incident_enhancement_consent",false),key))key="";
+        boolean online=false;
         try{
             ConnectivityManager cm=(ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE);
             if(cm!=null){Network n=cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);online=c!=null&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);}
         }catch(SecurityException ignored){}
-        TomTomApi.Route result=OnlineFirst.route(key,start,end,online);
-        if(result==null)result=new NativeRegionalRouter(app).preview(start,end,bearing);
-        else{
-            // Online timing and traffic, drawn and followed on the local roads where a local pack has the same route.
-            TomTomApi.Route local=null;
-            try{local=new NativeRegionalRouter(app).preview(start,end,bearing);}catch(Exception noLocalCoverage){}
-            result=OnlineRouteOnLocalRoads.choose(result,local);
-        }
+        final String fallbackKey=key;final boolean connected=online;
+        TomTomApi.Route result=NativeFirst.choose(
+                ()->new NativeRegionalRouter(app).preview(start,end,bearing),
+                ()->OnlineFirst.route(fallbackKey,start,end,connected));
+        if(result==null)throw new java.io.IOException("No local route. Download a routing area covering the journey, or enable the optional TomTom fallback.");
         result.prepareBridge();return result;
     }
     static Decision assess(boolean first,boolean active,TomTomApi.Route oldRoute,TomTomApi.Route candidate,GeoMath.Point start,Location fix,boolean lostRoute,int mode,long now){
