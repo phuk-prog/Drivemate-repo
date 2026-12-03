@@ -1649,11 +1649,11 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Every setting's label, in the order {@link #runSetting} handles them. */
     private String[] settingsLabels() {
         return new String[] {
-                "Routing · online key and coverage",
+                "TomTom fallback key · " + (onlineKey().isEmpty() ? "Off" : "On"),
                 voiceMode == DrivingVoicePolicy.SILENT ? "Enable voice guidance" : "Mute voice guidance",
                 "Voice guidance · " + voiceModeName(),
                 "Voice volume · " + Math.round(guidanceVolume * 100) + "%",
-                "Optional area traffic reports · "+(trafficEnabled?"On":"Off"),
+                "TomTom fallback and traffic · "+(trafficEnabled?"On":"Off"),
                 metricUnits ? "Use UK miles, yards and mph" : "Use metric kilometres and km/h",
                 "Camera · " + cameraModeName(),
                 closeZoom ? "Junction detail zoom · On" : "Junction detail zoom · Off",
@@ -2037,9 +2037,12 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean comparisonPermitted(){return false;}
     private void configureIndependent(){showOfflineRouting();}
     private List<TomTomApi.Destination> providerSearch(String query,GeoMath.Point near)throws Exception{
-        List<TomTomApi.Destination> online=OnlineFirst.search(onlineKey(),query,near,hasNetwork());
-        if(online!=null)return online;
-        // Offline: names and places from installed map areas, then the Stockport address/postcode index.
+        List<TomTomApi.Destination> found=NativeFirst.choose(()->localSearch(query,near),
+                ()->OnlineFirst.search(onlineKey(),query,near,hasNetwork()));
+        return found==null?new ArrayList<>():found;
+    }
+    private List<TomTomApi.Destination> localSearch(String query,GeoMath.Point near)throws Exception{
+        // Search the installed map areas and bundled regional address index.
         List<TomTomApi.Destination> named=packSearch(query,near,new int[]{2,5,9});
         List<TomTomApi.Destination> addresses;
         try{addresses=new NativeRegionalRouter(this).search(query,near);}catch(Exception e){addresses=new ArrayList<>();if(named.isEmpty())throw e;}
@@ -2067,7 +2070,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** The saved TomTom key, only when the owner has consented to online search and routing. */
     private String onlineKey(){
         // A saved key is the owner's opt-in: "Disable" in the key dialog removes it.
-        return NativeEnhancementPolicy.enabled(true,incidentEnhancementKey)?incidentEnhancementKey:"";
+        return NativeEnhancementPolicy.enabled(settingsRepository.preferences().getBoolean("incident_enhancement_consent",false),incidentEnhancementKey)?incidentEnhancementKey:"";
     }
     private void requestComparison(){/* Native-only: no external comparison requests. */}
     private void showMapReview(){
@@ -2320,7 +2323,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private int typeaheadSeq;
     private boolean keyTipShown;
 
-    /** Debounced live suggestions from TomTom while the destination is typed. */
+    /** Debounced local suggestions, with optional TomTom fallback only when no local result exists. */
     private void requestTypeahead(String raw) {
         typeaheadHandler.removeCallbacksAndMessages(null);
         final String key = onlineKey();
@@ -2328,15 +2331,14 @@ public final class MainActivity extends Activity implements LocationListener {
         final int seq = ++typeaheadSeq;
         if (typed.length() < 3) return;
         final boolean online = !key.isEmpty() && hasNetwork();
-        if (key.isEmpty() && !keyTipShown) { keyTipShown = true; setStatus("Tip: add your TomTom key in Settings for faster search and live-traffic routes."); }
+        if (key.isEmpty() && !keyTipShown) { keyTipShown = true; setStatus("DriveMate searches offline. An optional TomTom fallback key can be added in Settings."); }
         final GeoMath.Point near = currentLocation == null ? null : gpsPoint(currentLocation);
         typeaheadHandler.postDelayed(() -> suggestWorker.execute(() -> {
             List<TomTomApi.Destination> result = null;
             // Suggestions are a nicety: a failure here must never close the app.
             try {
-                result = online ? OnlineFirst.suggest(key, typed, near) : null;
-                // TomTom unavailable or silent: suggest from the installed map areas instead.
-                if (result == null) { List<TomTomApi.Destination> local = packSearch(typed, near, new int[]{2, 4}); if (!local.isEmpty()) result = local; }
+                result = NativeFirst.choose(()->localSearch(typed,near),
+                        ()->online?OnlineFirst.suggest(key,typed,near):null);
             } catch (Throwable failure) { android.util.Log.w("DriveMate", "suggestions", failure); result = null; }
             if (result == null) return;
             final List<TomTomApi.Destination> found = result;
@@ -2493,7 +2495,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void showKeyDialog(){showOfflineRouting();}
+    private void showKeyDialog(){configureIncidentEnhancement();}
 
     private void configureTiles(){updateMapVisibility();}
 
@@ -2506,11 +2508,11 @@ public final class MainActivity extends Activity implements LocationListener {
         EditText input=new EditText(this);input.setSingleLine(true);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setHint("TomTom API key");input.setText(incidentEnhancementKey);
-        new AlertDialog.Builder(this).setTitle("TomTom online search, routing and traffic")
-            .setMessage("Off by default. With your TomTom key and consent, DriveMate searches places and calculates routes with live traffic through TomTom while online, and shows nearby traffic reports. What you search for, your route start and end, and a nearby area box are sent to TomTom over HTTPS. Offline, or if TomTom fails, DriveMate uses its own map data and router.")
+        new AlertDialog.Builder(this).setTitle("Optional TomTom fallback and traffic")
+            .setMessage("DriveMate searches its own installed map data and tries its own router first, without a key. Enable TomTom only as a fallback when DriveMate has no search result or cannot calculate a local route, and for nearby traffic reports. Fallback searches and their location bias, route start and end, and a nearby traffic area box are sent to TomTom over HTTPS. Off by default. Mapped offline addresses are not a complete address register; offline routes need a downloaded region covering the journey.")
             .setView(input).setPositiveButton("Enable",(d,w)->{
                 String key=input.getText().toString().trim();
-                if(!NativeEnhancementPolicy.enabled(true,key)){showError("Enter a valid optional traffic key.");return;}
+                if(!NativeEnhancementPolicy.enabled(true,key)){showError("Enter a valid optional TomTom API key.");return;}
                 clearLiveIncidents();incidentEnhancementKey=key;trafficEnabled=true;
                 settingsRepository.preferences().edit().putString("incident_enhancement_key",key).putBoolean("incident_enhancement_consent",true).apply();
                 configureTrafficTiles();
@@ -3350,8 +3352,8 @@ public final class MainActivity extends Activity implements LocationListener {
         final TomTomApi.Destination target=destination;final GeoMath.Point near=target.point;
         setStatus("Finding parking near "+target.title+"…");
         network.execute(()->{
-            List<TomTomApi.Destination> found=OnlineFirst.search(onlineKey(),"car park",near,hasNetwork());
-            if(found==null)try{found=new NativeRegionalRouter(this).search("car park",near);}catch(Exception ignored){found=null;}
+            List<TomTomApi.Destination> found;
+            try{found=providerSearch("car park",near);}catch(Exception unavailable){found=null;}
             final List<TomTomApi.Destination> parks=new ArrayList<>();
             if(found!=null)for(TomTomApi.Destination d:found)if(d.point!=null&&GeoMath.distance(d.point,near)<=1000)parks.add(d);
             parks.sort((x,y)->Double.compare(GeoMath.distance(x.point,near),GeoMath.distance(y.point,near)));
