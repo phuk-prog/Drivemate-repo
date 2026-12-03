@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native base contract: external providers may only contribute optional area data."""
+"""Native base contract: DriveMate first; owner-enabled TomTom fallback and optional traffic."""
 import json
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
@@ -10,7 +10,10 @@ native=(src/"NativeRegionalRouter.java").read_text()
 routing=(src/"SessionRouting.java").read_text()
 assert "SessionRouting.calculate(" in main and "SessionRouting.calculate(" in (src/"DetachedNavigation.java").read_text()
 assert "new NativeRegionalRouter(app).preview(start,end,bearing)" in routing
-assert "if(result==null)result=new NativeRegionalRouter(app).preview(" in routing
+assert "NativeFirst.choose(" in routing
+assert routing.index("()->new NativeRegionalRouter(app).preview(") < routing.index("()->OnlineFirst.route(")
+assert "NativeFirst.choose(()->localSearch(query,near)" in main
+assert "UkOfflineSearch.search(this,query,near)" in main
 assert "new NativeRegionalRouter(this).search(query,near)" in main
 for forbidden in ("TomTomApi.route(","TomTomApi.search(","TomTomApi.parkingNearby(","DriveMateProvider.route(","DriveMateProvider.search(","DriveMateProvider.roadContext(","api.tomtom.com"):
     assert forbidden not in main and forbidden not in routing, forbidden
@@ -27,7 +30,7 @@ for name in ("drivemate_vector_style.json","drivemate_vector_style_night.json","
     style=json.loads((assets/name).read_text())
     assert "tomtom" not in json.dumps(style).lower(),name
     assert "https://" not in json.dumps(style),name
-print("PASS: DriveMate-owned base routes/search/styles; external traffic area overlay only; no external fallback")
+print("PASS: DriveMate-owned base routes/search/styles; local first; explicit optional fallback; independent offline search")
 
 assert 'org.osmdroid:' not in (root/'app/build.gradle').read_text()
 assert 'org.osmdroid:' not in (root/'app/gradle.lockfile').read_text()
