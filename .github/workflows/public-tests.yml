@@ -47,7 +47,7 @@ jobs:
         run: |
           python3 tools/check_native_base.py
           python3 tools/check-action-pins.py
-          python3 -B -m unittest tools.test_route_hazard_visibility tools.test_native_first
+          python3 -B -m unittest tools.test_route_hazard_visibility tools.test_native_first tools.test_public_replay_baseline
       - name: All JVM unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Android lint
@@ -135,6 +135,13 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash tools/run_hazard_overlay_test.sh && bash tools/run_offline_routing_pilot.sh && bash tools/run_unified_zoom_test.sh && bash tools/run_drivemate_replay.sh && bash tools/ui_smoke.sh
+      - name: Measure public display baseline compatibility (shadow)
+        continue-on-error: true # Evidence collection only; never replaces a required replay.
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/public_replay_baseline.py "$BASE_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
