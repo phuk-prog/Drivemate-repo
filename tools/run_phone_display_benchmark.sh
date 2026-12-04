@@ -19,12 +19,12 @@ done
 run() {
   local fixture=$1 folder=$2
   adb shell am force-stop com.drivemate.android.mapzoom
-  adb shell am instrument -w -r -e displayFixture "$fixture" -e class com.drivemate.app.GpuEngineBenchmarkTest \
-    com.drivemate.android.mapzoom.test/androidx.test.runner.AndroidJUnitRunner | tee "$out/$folder.txt"
-  grep -F 'OK (1 test)' "$out/$folder.txt"
+  python3 tools/ci_runner.py instrument --name phone-display-benchmark --class com.drivemate.app.GpuEngineBenchmarkTest --extra displayFixture "$fixture" --log "$out/$folder.txt" --timeout 900
   adb pull "/sdcard/Android/data/com.drivemate.android.mapzoom/files/$folder" "$out/"
   python3 tools/report_display_benchmark.py "$out/$folder" --output "$out/report-$folder.json"
-  python3 tools/display_evidence_log.py print "$out/$folder"
+  if [[ "${DRIVEMATE_LOG_VISUAL_EVIDENCE:-0}" == 1 ]]; then
+    python3 tools/display_evidence_log.py print "$out/$folder"
+  fi
   python3 -c "import json,sys;r=json.load(open(sys.argv[1]));[print('LABELS',d['image'],d['names'],d.get('labelState','')) for d in r['detail']]" "$out/$folder/result.json"
   adb logcat -d | grep -iE 'DriveMateGPU|name placement' | tail -40 || true
 }

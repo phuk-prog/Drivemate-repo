@@ -11,7 +11,7 @@ public class NativeManeuversRoundaboutTest {
     private static JSONObject t(String name) throws Exception { return new JSONObject().put("highway", "residential").put("name", name); }
 
     /** Westbound approach, 5 m on the A560 roundabout, then out onto residential Carrs Road (as in OSM). */
-    private static List<TomTomApi.Instruction> roscoes() throws Exception {
+    static List<TomTomApi.Instruction> roscoes() throws Exception {
         List<GeoMath.Point> pts = Arrays.asList(p(53.397879, -2.199088), p(53.397667, -2.199730),
                 p(53.397642, -2.199798), p(53.397442, -2.199698), p(53.396928, -2.194945));
         Map<Long, JSONObject> tags = new HashMap<>();
@@ -24,12 +24,12 @@ public class NativeManeuversRoundaboutTest {
         return NativeManeuvers.steps(pts, Arrays.asList(4246266L, 566783175L, 4953964L, 4953963L), tags, new int[]{0, 2, 2, 1, 0}, details);
     }
 
-    @Test public void immediateFirstExitNamesTheExitWithoutInventingLaneOrRoadRef() throws Exception {
+    @Test public void firstExitUsesPlainWordingAndCarriesNoRoundaboutRef() throws Exception {
         TomTomApi.Instruction enter = roscoes().get(0);
         assertEquals("ROUNDABOUT", enter.maneuver);
         assertEquals(1, enter.exitNumber);
         assertEquals("Carrs Road", enter.street);
-        assertEquals("At the roundabout, take the 1st exit onto Carrs Road", enter.message);
+        assertEquals("At the roundabout, take the 1st exit onto Carrs Road",enter.message);
         // Carrs Road has no road number: the roundabout's A560 must not be shown with it.
         assertEquals("", enter.roadNumbers);
     }
@@ -42,6 +42,14 @@ public class NativeManeuversRoundaboutTest {
         assertTrue(RoundaboutExits.plausible(3, 90));
         assertTrue(RoundaboutExits.plausible(2, Double.NaN));
         assertFalse(RoundaboutExits.plausible(0, 0));
+    }
+
+    @Test public void splitExitRoadDoesNotInventAnotherLeftTurn() throws Exception {
+        List<TomTomApi.Instruction> steps=roscoes();
+        assertEquals(3,steps.size());
+        assertEquals("ROUNDABOUT",steps.get(0).maneuver);
+        assertEquals("ROUNDABOUT_EXIT",steps.get(1).maneuver);
+        assertEquals("DESTINATION",steps.get(2).maneuver);
     }
 
     @Test public void destinationWordingIsPlain() throws Exception {

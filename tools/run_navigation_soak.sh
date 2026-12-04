@@ -8,8 +8,7 @@ adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
 # Only synthetic fixtures are used. No real trips or crash payloads are uploaded.
-adb shell am instrument -w -r -e soak true -e class com.drivemate.app.DmNavigationSessionTest "$pkg.test/androidx.test.runner.AndroidJUnitRunner" | tee navigation-soak-results/soak.txt
-grep -F 'OK (1 test)' navigation-soak-results/soak.txt
+python3 tools/ci_runner.py instrument --name navigation-soak --class com.drivemate.app.DmNavigationSessionTest --extra soak true --log navigation-soak-results/soak.txt --timeout 900
 adb logcat -d -s OfflineRoutingPilot:I | grep -F 'Integrated session:' | tail -n 1 > navigation-soak-results/timing.txt
 test -s navigation-soak-results/timing.txt
 # Real UI at larger text scale; restore emulator defaults after execution.
