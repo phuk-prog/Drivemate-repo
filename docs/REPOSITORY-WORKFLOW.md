@@ -7,3 +7,5 @@
 Public CI passing shows that the checked-out public source passed its checks. It does not approve a different private revision, a signed APK, or real-road use. Before using public results as a release gate, record and verify the exact public source revision and content going into the private build; missing or mismatched evidence must block release. Existing publication/version guards stay in the release repository.
 
 The public check is **DriveMate public tests** (`.github/workflows/public-tests.yml`). Its `build`, `replay` and `security` jobs cover the Android build, unit/host checks, lint, emulator navigation replay, reviewed dependency locking and OSV scanning. Use the results of the exact successful **push to public main** for release evidence; a PR, manual run or staging-branch result is not a substitute. Public CI uploads only test evidence, never APKs.
+
+The emulator replay measures an explicit tap on Start after the route preview draws. Keep the existing 2.50-second startup budget; if it fails, compare preview draw, Start handling and driving draw timings in the replay log before changing app behaviour.
