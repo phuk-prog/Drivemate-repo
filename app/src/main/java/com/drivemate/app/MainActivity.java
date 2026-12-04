@@ -12,7 +12,6 @@ import android.widget.ArrayAdapter;
 import android.widget.SeekBar;
 import android.app.Activity;
 import android.content.Intent;
-import android.speech.RecognizerIntent;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -84,7 +83,6 @@ public final class MainActivity extends Activity implements LocationListener {
     private static final int BLUE = Color.rgb(24, 110, 235);
     private static final int DARK = Color.rgb(10, 39, 59);
     private static final int CYAN = Color.rgb(7, 214, 235);
-    private static final int VOICE_SEARCH_REQUEST = 12;
     private static final long ROUTE_REFRESH_MS = 300_000L;
 
     private final ExecutorService network = DriveWorkers.serial("dm-network",DriveWorkers.NORMAL);
@@ -630,6 +628,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        voiceInput().restorePending(savedInstanceState!=null&&savedInstanceState.getBoolean("voice_search_pending",false));
         TripSession.Saved kept=TripSession.take(System.currentTimeMillis());
         if(kept!=null)resumingTrip=true;
         if(kept!=null&&kept.runtime!=null){
@@ -2589,30 +2588,21 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private void voiceSearch() {
-        try {
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-GB");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Say an address or postcode");
-            startActivityForResult(intent, VOICE_SEARCH_REQUEST);
-        } catch (Exception e) {
-            showError("Speech search is not available on this phone.");
-        }
+    private VoiceSearchController voiceSearchController;
+    private VoiceSearchController voiceInput(){
+        if(voiceSearchController==null)voiceSearchController=new VoiceSearchController(this,new VoiceSearchController.Host(){
+            public boolean canSearch(){return !active&&!routing&&!isFinishing()&&!isDestroyed();}
+            public void error(String message){showError(message);}
+            public void search(String query){destinationInput.setText(query);searchDestination();}
+        });
+        return voiceSearchController;
     }
+    private void voiceSearch(){voiceInput().start();}
 
     @Override @SuppressWarnings("deprecation")
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != VOICE_SEARCH_REQUEST || resultCode != RESULT_OK || data == null)
-            return;
-        ArrayList<String> results = data.getStringArrayListExtra(
-                RecognizerIntent.EXTRA_RESULTS);
-        if (results != null && !results.isEmpty()) {
-            destinationInput.setText(results.get(0));
-            searchDestination();
-        }
+    protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==VoiceSearchController.REQUEST)voiceInput().result(resultCode,data);
     }
 
     private void showKeyDialog(){configureIncidentEnhancement();}
@@ -4672,6 +4662,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putBoolean("voice_search_pending",voiceSearchController!=null&&voiceSearchController.pending());
         if (vectorMap != null) vectorMap.onSaveInstanceState(state);
         super.onSaveInstanceState(state);
     }

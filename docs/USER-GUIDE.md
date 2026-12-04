@@ -24,6 +24,12 @@ Open **Settings → Offline maps → Map freshness and updates**. This shows the
 
 **Check for updates** fetches the signed catalog only. A failed check keeps the last verified catalog and existing maps. Download display/routing updates through the existing offline map controls; a newly downloaded display release becomes active after restart. This screen does not establish road accuracy or physical driving approval.
 
+## Search by voice
+
+While parked and with navigation ended, tap the microphone. Review the speech-service notice and continue, then say a place, address or postcode. DriveMate requests UK English and offline recognition; your Android speech service may still send audio to its provider. Availability and accuracy depend on that service and installed language support.
+
+Review the recognised text and tap **Search**, or choose the intended phrase if alternatives appear. Recognition is search text, not a verified address; review the destination search results separately. Cancel leaves the current input unchanged. If no usable text is returned, the service cannot open, or permissions block it, type the destination or try again. Voice input cannot change the destination during active navigation or route calculation. It never starts navigation automatically.
+
 ## Avoid selected roads
 
 Before planning, open **Settings → Routes and traffic → Avoid roads**. Select **Motorways and motorway links**, **Ferries**, or **Mapped unpaved roads**, then **Save**. Cancel discards the choices. Clear a current preview or end navigation before changing them.
