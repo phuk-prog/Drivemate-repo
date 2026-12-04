@@ -39,7 +39,7 @@ final class RoadGuidanceSnapshot {
         if(roadside!=null&&Double.isFinite(turn)&&roadside.offset-along>turn+5)roadside=null;
         MappedEnforcement.Zone zone=null;
         if(trusted)for(MappedEnforcement.Zone z:route.nativeScene.averageZones)if(z.active(along)&&(zone==null||z.end<zone.end))zone=z;
-        RouteIntelligence.TrafficSection traffic=confident&&age<=480000?RouteIntelligence.nextTraffic(route.trafficSections,along,2500):null;
+        RouteIntelligence.TrafficSection traffic=confident&&route.trafficFresh(now)?RouteIntelligence.nextTraffic(route.trafficSections,along,2500):null;
         RoadGuidanceSnapshot out=new RoadGuidanceSnapshot(confident,lanes,limit,change,roadside,zone,traffic);
         out.straightLanes=straight;
         String phrase=IntelligentGuidance.lanePhrase(straight);

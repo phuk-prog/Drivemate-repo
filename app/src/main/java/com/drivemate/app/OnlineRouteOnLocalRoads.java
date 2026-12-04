@@ -63,7 +63,8 @@ final class OnlineRouteOnLocalRoads {
                 traffic(online, local), local.provider);
         merged.nativeScene = local.nativeScene;
         merged.geometrySourceSha = local.geometrySourceSha;
-        merged.liveTraffic = true;
+        merged.liveTraffic = online.live();
+        merged.trafficFetchedAtMs=online.trafficFetchedAtMs;
         return merged;
     }
 }

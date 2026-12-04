@@ -58,6 +58,11 @@ public final class DmTileEngine {
     static final class Tile{
         final Map<Long,Node> nodes=new HashMap<>();final JSONArray features,places,roadsideNodes,enforcement;
         private PlacePrefixIndex placeIndex;
+        private Map<Long,JSONObject> roadTags;
+        JSONObject roadTags(long way)throws JSONException{
+            if(roadTags==null){roadTags=new HashMap<>();for(int i=0;i<features.length();i++){JSONArray f=features.getJSONArray(i);roadTags.put(f.getLong(0),f.getJSONObject(1));}}
+            return roadTags.get(way);
+        }
         private Node[] latitudeIndex;
         Node[] latitudeIndex(){
             if(latitudeIndex==null){latitudeIndex=nodes.values().toArray(new Node[0]);Arrays.sort(latitudeIndex,Comparator.comparingDouble(n->n.point.lat));}
@@ -137,11 +142,11 @@ public final class DmTileEngine {
     public DmCellPlanner.Coverage coverage(Route route,double radiusKm,long budget)throws Exception{return planner.coverage(route.points,route.cells,radiusKm,budget);}
     private Node nearest(GeoMath.Point p,Set<String> allowed,boolean origin)throws Exception{return nearest(p,allowed,origin,Double.NaN);}
     /** Bearings from a junction to the far end of each of its usable exits. */
-    private double[] exitBearings(Node n,Set<String> allowed)throws Exception{
+    private double[] exitBearings(Node n,Set<String> allowed,RoutePreferences preferences)throws Exception{
         List<Double> out=new ArrayList<>();
         for(int i=0;i<n.edges.length();i++){
             JSONArray e=n.edges.getJSONArray(i);String cell=e.getString(2);
-            if((allowed!=null&&!allowed.contains(cell))||!catalog.has(cell))continue;
+            if((allowed!=null&&!allowed.contains(cell))||!catalog.has(cell)||preferences.any()&&!edgeAllowed(load(n.cell),e.getLong(3),preferences))continue;
             Node far=load(cell).nodes.get(e.getLong(1));if(far==null)continue;
             out.add(GeoMath.bearingDegrees(n.point,far.point));
         }
@@ -155,6 +160,9 @@ public final class DmTileEngine {
      * one can sit in a small isolated pocket of the road graph that cannot reach anything else.
      */
     private List<Node> nearestCandidates(GeoMath.Point p,Set<String> allowed,boolean origin,double travelBearing,int max)throws Exception{
+        return nearestCandidates(p,allowed,origin,travelBearing,max,RoutePreferences.NONE);
+    }
+    private List<Node> nearestCandidates(GeoMath.Point p,Set<String> allowed,boolean origin,double travelBearing,int max,RoutePreferences preferences)throws Exception{
         int y=Math.floorDiv((int)Math.round(p.lat*1e6),CELL),x=Math.floorDiv((int)Math.round(p.lon*1e6),CELL);
         if(!catalog.has(key(p.lat,p.lon))||(allowed!=null&&!allowed.contains(key(p.lat,p.lon))))throw new CoverageException("Position outside pilot map");
         Map<String,Tile> nearby=new HashMap<>();
@@ -164,7 +172,7 @@ public final class DmTileEngine {
         }
         Set<Long> incoming=new HashSet<>();
         if(!origin)for(Tile tile:nearby.values())for(Node n:tile.nodes.values())for(int i=0;i<n.edges.length();i++){
-            JSONArray e=n.edges.getJSONArray(i);if(nearby.containsKey(e.getString(2)))incoming.add(e.getLong(1));
+            JSONArray e=n.edges.getJSONArray(i);if(nearby.containsKey(e.getString(2))&&edgeAllowed(tile,e.getLong(3),preferences))incoming.add(e.getLong(1));
         }
         List<Object[]> found=new ArrayList<>();   // {score, node}
         for(Tile tile:nearby.values()){
@@ -173,11 +181,11 @@ public final class DmTileEngine {
             for(int candidate=tile.lowerLatitude(p.lat-delta);candidate<sorted.length&&sorted[candidate].point.lat<=p.lat+delta;candidate++){
             Node n=sorted[candidate];checkCancelled();
             if(origin){
-                boolean hasExit=false;for(int i=0;i<n.edges.length();i++){JSONArray e=n.edges.getJSONArray(i);if(allowed==null||allowed.contains(e.getString(2))){hasExit=true;break;}}
+                boolean hasExit=false;for(int i=0;i<n.edges.length();i++){JSONArray e=n.edges.getJSONArray(i);if((allowed==null||allowed.contains(e.getString(2)))&&edgeAllowed(tile,e.getLong(3),preferences)){hasExit=true;break;}}
                 if(!hasExit)continue;
             }else if(!incoming.contains(n.id))continue;
             double d=GeoMath.distance(p,n.point);if(d>=SNAP_RADIUS_METRES)continue;double score=d;
-            if(origin&&Double.isFinite(travelBearing))score+=StartSnap.penaltyMetres(travelBearing,exitBearings(n,allowed))
+            if(origin&&Double.isFinite(travelBearing))score+=StartSnap.penaltyMetres(travelBearing,exitBearings(n,allowed,preferences))
                     +StartSnap.positionPenaltyMetres(travelBearing,GeoMath.bearingDegrees(p,n.point),d);
             if(score<SNAP_RADIUS_METRES)found.add(new Object[]{score,n});
             }
@@ -187,6 +195,12 @@ public final class DmTileEngine {
         for(Object[] f:found){if(out.size()>=max)break;out.add((Node)f[1]);}
         if(out.isEmpty())throw new CoverageException("No eligible directed road node nearby");
         return out;
+    }
+    private boolean edgeAllowed(Tile tile,long way,RoutePreferences preferences)throws Exception{
+        if(!preferences.any())return true;
+        JSONObject tags=tile.roadTags(way);
+        if(tags==null)throw new RoutePreferences.UnavailableException();
+        return preferences.allows(tags.optString("highway"),tags.optString("route"),tags.optString("surface"),tags.optString("tracktype"));
     }
     static final double SNAP_RADIUS_METRES=350;
     /** Junctions tried at each end before giving up; the nearest can be in an isolated pocket. */
@@ -198,9 +212,9 @@ public final class DmTileEngine {
         State(Node n,long e,long w,long p,double c,double d,double f,State prevState){node=n;edge=e;way=w;prev=p;cost=c;distance=d;priority=f;parent=prevState;}
     }
     public static final class Route{
-        public final List<GeoMath.Point> points;public final List<Long> ways,nodeIds,edgeIds;public final Set<String> cells;public final double metres,seconds;public final int expansions;public final long ms;
-        Route(State end,int count,long elapsed){List<GeoMath.Point> p=new ArrayList<>();List<Long>w=new ArrayList<>(),n=new ArrayList<>(),e=new ArrayList<>();Set<String> c=new HashSet<>();metres=end.distance;seconds=end.real;expansions=count;ms=elapsed;
-            for(State s=end;s!=null;s=s.parent){p.add(s.node.point);n.add(s.node.id);c.add(s.node.cell);if(s.edge!=0){w.add(s.way);e.add(s.edge);}}Collections.reverse(p);Collections.reverse(w);Collections.reverse(n);Collections.reverse(e);points=Collections.unmodifiableList(p);ways=Collections.unmodifiableList(w);nodeIds=Collections.unmodifiableList(n);edgeIds=Collections.unmodifiableList(e);cells=Collections.unmodifiableSet(c);}
+        public final List<GeoMath.Point> points;public final List<Long> ways,nodeIds,edgeIds;public final List<Double> elapsedSeconds;public final Set<String> cells;public final double metres,seconds;public final int expansions;public final long ms;
+        Route(State end,int count,long elapsed){List<Double> times=new ArrayList<>();List<GeoMath.Point> p=new ArrayList<>();List<Long>w=new ArrayList<>(),n=new ArrayList<>(),e=new ArrayList<>();Set<String> c=new HashSet<>();metres=end.distance;seconds=end.real;expansions=count;ms=elapsed;
+            for(State s=end;s!=null;s=s.parent){times.add(s.real);p.add(s.node.point);n.add(s.node.id);c.add(s.node.cell);if(s.edge!=0){w.add(s.way);e.add(s.edge);}}Collections.reverse(times);elapsedSeconds=Collections.unmodifiableList(times);Collections.reverse(p);Collections.reverse(w);Collections.reverse(n);Collections.reverse(e);points=Collections.unmodifiableList(p);ways=Collections.unmodifiableList(w);nodeIds=Collections.unmodifiableList(n);edgeIds=Collections.unmodifiableList(e);cells=Collections.unmodifiableSet(c);}
     }
     /** Global turn rules by way, read out of the JSON once. */
     private final Map<Long,List<long[]>> globalRuleCache=new java.util.concurrent.ConcurrentHashMap<>();
@@ -222,8 +236,12 @@ public final class DmTileEngine {
     /** @param travelBearing car heading to prefer a start junction ahead of the car, or NaN
      *  @param penalisedWays ways made more expensive to find a different alternative, or null */
     public synchronized Route route(GeoMath.Point start,GeoMath.Point finish,Set<String> allowed,double travelBearing,Set<Long> penalisedWays)throws Exception{
+        return route(start,finish,allowed,travelBearing,penalisedWays,RoutePreferences.NONE);
+    }
+    public synchronized Route route(GeoMath.Point start,GeoMath.Point finish,Set<String> allowed,double travelBearing,Set<Long> penalisedWays,RoutePreferences preferences)throws Exception{
+        Objects.requireNonNull(preferences,"Route preferences");
         long began=SystemClock.elapsedRealtime();
-        List<Node> starts=nearestCandidates(start,allowed,true,travelBearing,START_CANDIDATES),ends=nearestCandidates(finish,allowed,false,Double.NaN,END_CANDIDATES);
+        List<Node> starts=nearestCandidates(start,allowed,true,travelBearing,START_CANDIDATES,preferences),ends=nearestCandidates(finish,allowed,false,Double.NaN,END_CANDIDATES,preferences);
         // Try the nearest junctions first; if one end sits in an isolated pocket of the graph, try the next.
         CoverageException lastFailure=null;int attempts=0;
         for(int sum=0;sum<=START_CANDIDATES+END_CANDIDATES-2&&attempts<MAX_ATTEMPTS;sum++){
@@ -232,13 +250,13 @@ public final class DmTileEngine {
                 if(SystemClock.elapsedRealtime()-began>=25000)throw lastFailure!=null?lastFailure:new CoverageException("No connected route inside pilot limits");
                 Node a=starts.get(i),b=ends.get(j);if(a.id==b.id)continue;
                 attempts++;
-                try{return searchRoute(a,b,allowed,penalisedWays,began,travelBearing);}catch(CoverageException noPath){lastFailure=noPath;}
+                try{return searchRoute(a,b,allowed,penalisedWays,began,travelBearing,preferences);}catch(CoverageException noPath){lastFailure=noPath;}
             }
         }
         if(lastFailure==null)throw new IOException("Same snapped junction");
         throw lastFailure;
     }
-    private Route searchRoute(Node a,Node b,Set<String> allowed,Set<Long> penalisedWays,long began,double travelBearing)throws Exception{
+    private Route searchRoute(Node a,Node b,Set<String> allowed,Set<Long> penalisedWays,long began,double travelBearing,RoutePreferences preferences)throws Exception{
         Map<String,Long> lower=planner.lowerBounds(b.cell);
         PriorityQueue<State> q=new PriorityQueue<>(Comparator.comparingDouble(s->s.priority));LongCostTable best=new LongCostTable();
         q.add(new State(a,0,0,0,0,0,0,null));best.put(0L,0.0);int count=0;
@@ -250,6 +268,7 @@ public final class DmTileEngine {
             Node here=s.node;here.parse();
             for(int i=0;i<here.eId.length;i++){
                 long id=here.eId[i],dst=here.eDst[i],way=here.eWay[i];
+                if(preferences.any()&&!edgeAllowed(load(here.cell),way,preferences))continue;
                 if(s.edge!=0&&!LocalRoutingPilot.allowed(s.prev,dst,way,rs))continue;
                 double length=here.eLen[i],seconds=here.eSec[i];if(length<=0||seconds<=0)throw new IOException("Invalid edge");
                 double cost=s.cost+seconds*(penalisedWays!=null&&penalisedWays.contains(way)?AlternativeRoutes.PENALTY_FACTOR:1.0);if(cost+1e-7>=best.getOrDefault(id,Double.POSITIVE_INFINITY))continue;

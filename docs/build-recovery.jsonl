@@ -1,0 +1,1 @@
+{"event": "android-compile-failure", "sha": "8792ee18369ddf0af54c1002563bd98b0520158b", "run": 47421760919, "job": 145351831239, "cause": "Missing java.util.Collections import in MainActivity ETA UI wiring", "fix": "Add explicit import; rerun exact-head Android checks", "status": "pending", "no_progress_count": 0}

@@ -65,6 +65,7 @@ import android.widget.Toast;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -107,6 +108,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean gpsLost;
     private final Runnable gpsWatchdog = new Runnable() {
         @Override public void run() {
+            if(active&&route!=null)updateTimingNote();
             if(upcomingDialog!=null&&!canInspectGuidance())dismissUpcoming();
             if ((active||freeDriving) && currentLocation != null
                     && System.currentTimeMillis() - currentLocation.getTime() > LocationThresholds.GPS_LOST_AFTER_MS) {
@@ -310,7 +312,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean drivingControlsExpanded;
     private LinearLayout previewTurnRow;
     private LinearLayout previewDetailsRow;
-    private LinearLayout bottomActionRow;
+    private AccessibleActionGrid bottomActionRow;
     private LinearLayout.LayoutParams bottomActionsParams;
     private TextView tripEtaValue;
     private TextView tripMinutesValue;
@@ -348,6 +350,9 @@ public final class MainActivity extends Activity implements LocationListener {
     private TextView gpsAccuracyText;
     private TextView distanceText;
     private TextView etaText;
+    private TextView tripTimingNote;
+    private TomTomApi.Route timingNoteRoute;
+    private boolean timingNoteFresh;
     private SpeedClusterView speedCluster;
     /** Street-name pill under the car, as in Waze; empty name hides it. */
     private TextView currentRoadPill;
@@ -764,7 +769,7 @@ public final class MainActivity extends Activity implements LocationListener {
         branding.addView(brandName);
         // The installed version, read from the package itself so it is always
         // the one actually running (never a hard-coded label).
-        TextView subtitle = text("UK NAV  ·  v" + installedVersionName(), 10,
+        TextView subtitle = text("UK NAV  ·  v" + installedVersionName(), 12,
                 Color.rgb(180, 222, 235), true);
         subtitle.setLetterSpacing(0.11f);
         branding.addView(subtitle);
@@ -778,7 +783,8 @@ public final class MainActivity extends Activity implements LocationListener {
         settings.setOnClickListener(v -> showSettings());
         header.addView(settings, new LinearLayout.LayoutParams(dp(48), dp(48)));
         // Slim brand bar: the map gets the space.
-        top.addView(header, new LinearLayout.LayoutParams(-1, dp(54)));
+        header.setMinimumHeight(dp(54));
+        top.addView(header, new LinearLayout.LayoutParams(-1, -2));
         brandHeader = header;
 
         searchBar = new LinearLayout(this);
@@ -841,7 +847,8 @@ public final class MainActivity extends Activity implements LocationListener {
         mic.setOnClickListener(v -> voiceSearch());
         search.addView(mic, new LinearLayout.LayoutParams(dp(48), dp(48)));
         // No separate Find button: the keyboard's search key runs the same search.
-        LinearLayout.LayoutParams searchPos = new LinearLayout.LayoutParams(-1, dp(60));
+        LinearLayout.LayoutParams searchPos = new LinearLayout.LayoutParams(-1, -2);
+        search.setMinimumHeight(dp(60));
         searchPos.setMargins(dp(10), dp(11), dp(10), dp(7));
         top.addView(search, searchPos);
 
@@ -903,7 +910,7 @@ public final class MainActivity extends Activity implements LocationListener {
         // ETA, journey duration and distance belong at the bottom while driving,
         // leaving the road and the next manoeuvre unobstructed above.
         musicDriveBar = musicBar();
-        LinearLayout.LayoutParams musicDrivePos = new LinearLayout.LayoutParams(-1, dp(46));
+        LinearLayout.LayoutParams musicDrivePos = new LinearLayout.LayoutParams(-1, -2);
         musicDrivePos.bottomMargin = dp(6);
         navigationPanel.addView(musicDriveBar, musicDrivePos);
         navigationPanel.addView(tripMetricsRow, new LinearLayout.LayoutParams(-1, -2));
@@ -919,36 +926,34 @@ public final class MainActivity extends Activity implements LocationListener {
         acceptRouteButton.setContentDescription("Accept suggested alternate route");
         acceptRouteButton.setOnClickListener(v -> acceptPendingRoute());
         rerouteSuggestionRow.addView(acceptRouteButton,
-                new LinearLayout.LayoutParams(dp(71), dp(40)));
+                new LinearLayout.LayoutParams(dp(71), -2));
         Button keepRouteButton = chip("Keep");
         keepRouteButton.setContentDescription("Keep current route");
         keepRouteButton.setOnClickListener(v -> clearPendingRoute());
-        LinearLayout.LayoutParams keepPos = new LinearLayout.LayoutParams(dp(59), dp(40));
+        LinearLayout.LayoutParams keepPos = new LinearLayout.LayoutParams(dp(59), -2);
         keepPos.leftMargin = dp(4);
         rerouteSuggestionRow.addView(keepRouteButton, keepPos);
         rerouteSuggestionRow.setVisibility(View.GONE);
         navigationPanel.addView(rerouteSuggestionRow,
                 new LinearLayout.LayoutParams(-1, -2));
-        gpsAccuracyText = text("", 11, Color.rgb(190, 219, 230), false);
+        gpsAccuracyText = text("", 12, Color.rgb(190, 219, 230), false);
         navigationPanel.addView(gpsAccuracyText);
-        bottomActionRow = new LinearLayout(this);
-        LinearLayout navActions = bottomActionRow;
-        navActions.setGravity(Gravity.CENTER);
+        bottomActionRow = new AccessibleActionGrid(this);
+        AccessibleActionGrid navActions = bottomActionRow;
         startButton = chip("▶ Start");
         startButton.setVisibility(View.GONE);
         startButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(CYAN));
         startButton.setOnClickListener(v -> { cancelCountdown(); startNavigation(); });
-        navActions.addView(startButton, new LinearLayout.LayoutParams(0, dp(45), 2));
+        navActions.addView(startButton);
         saveButton = chip("★ Save");
         saveButton.setVisibility(View.GONE);
         saveButton.setOnClickListener(v -> { cancelCountdown(); saveCurrentDestination(); });
-        navActions.addView(saveButton, new LinearLayout.LayoutParams(0, dp(45), 1));
+        navActions.addView(saveButton);
         previewParkingButton = chip("🅿 Nearby");
         previewParkingButton.setContentDescription("Find parking near the destination");
         previewParkingButton.setVisibility(View.GONE);
         previewParkingButton.setOnClickListener(v -> { cancelCountdown(); findNearbyParking(); });
-        navActions.addView(previewParkingButton,
-                new LinearLayout.LayoutParams(0, dp(45), 1));
+        navActions.addView(previewParkingButton);
         // Driving controls: distinct icon plus a one-word label each, dark to
         // match the theme. Previously two buttons shared the same speaker icon.
         android.content.res.ColorStateList driveControl =
@@ -966,21 +971,21 @@ public final class MainActivity extends Activity implements LocationListener {
                         Toast.LENGTH_SHORT).show();
             else { if(navigationAudio!=null)navigationAudio.resetDuplicates(); speak(nextInstruction, VoiceQueue.URGENT); } // Explicit repeat works in Alerts only mode and is never dropped as a duplicate.
         });
-        navActions.addView(repeatButton, new LinearLayout.LayoutParams(0, dp(45), 1));
+        navActions.addView(repeatButton);
         refreshButton = chip("↻ Reroute");
         refreshButton.setBackgroundTintList(driveControl);
         refreshButton.setTextColor(Color.WHITE);
-        refreshButton.setContentDescription("Refresh traffic-aware route");
+        refreshButton.setContentDescription("Recalculate route and refresh available estimates");
         refreshButton.setVisibility(View.GONE);
         refreshButton.setOnClickListener(v -> planRoute(false));
-        navActions.addView(refreshButton, new LinearLayout.LayoutParams(0, dp(45), 1));
+        navActions.addView(refreshButton);
         voiceButton = chip("🔊 Voice");
         voiceButton.setBackgroundTintList(driveControl);
         voiceButton.setTextColor(Color.WHITE);
         voiceButton.setContentDescription("Change navigation voice mode");
         voiceButton.setVisibility(View.GONE);
         voiceButton.setOnClickListener(v -> cycleVoiceMode());
-        navActions.addView(voiceButton, new LinearLayout.LayoutParams(0, dp(45), 1));
+        navActions.addView(voiceButton);
         bottomActionsParams = new LinearLayout.LayoutParams(-1, -2);
         bottomActionsParams.topMargin = dp(10);
         navigationPanel.addView(navActions, bottomActionsParams);
@@ -1003,15 +1008,15 @@ public final class MainActivity extends Activity implements LocationListener {
         });
         // On a route the three compact controls occupy one row at the bottom.
         // The map is no longer covered by a large instruction/control sheet.
-        navActions.addView(stopButton, new LinearLayout.LayoutParams(0, dp(45), 1));
+        navActions.addView(stopButton);
         drivingMore=chip("Controls");drivingMore.setTextColor(Color.WHITE);drivingMore.setBackgroundTintList(driveControl);
         drivingMore.setContentDescription("Show navigation controls");drivingMore.setVisibility(View.GONE);
         drivingMore.setOnClickListener(v->{drivingControlsExpanded=!drivingControlsExpanded;applyDrivingControls();});
-        navActions.addView(drivingMore,new LinearLayout.LayoutParams(0,dp(45),1));
+        navActions.addView(drivingMore);
         overviewButton=chip("Route");overviewButton.setTextColor(Color.WHITE);overviewButton.setBackgroundTintList(driveControl);
         overviewButton.setContentDescription("View remaining route overview");overviewButton.setVisibility(View.GONE);
         overviewButton.setOnClickListener(v->showRemainingRouteOverview());
-        navActions.addView(overviewButton,new LinearLayout.LayoutParams(0,dp(45),1));
+        navActions.addView(overviewButton);
         FrameLayout.LayoutParams navPanelPos = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
         navPanelPos.setMargins(dp(8), 0, dp(8), dp(9));
         frame.addView(navigationPanel, navPanelPos);
@@ -1023,7 +1028,7 @@ public final class MainActivity extends Activity implements LocationListener {
         homePanel.setBackground(rounded(DARK, 23));
         homePanel.setElevation(dp(9));
         musicHomeBar = musicBar();
-        LinearLayout.LayoutParams musicHomePos = new LinearLayout.LayoutParams(-1, dp(48));
+        LinearLayout.LayoutParams musicHomePos = new LinearLayout.LayoutParams(-1, -2);
         musicHomePos.bottomMargin = dp(8);
         homePanel.addView(musicHomeBar, musicHomePos);
         TextView heading = text("YOUR DESTINATIONS", 12, Color.rgb(189, 227, 239), true);
@@ -1039,11 +1044,11 @@ public final class MainActivity extends Activity implements LocationListener {
         workTile.setOnClickListener(v -> openQuickDestination(false));
         workTile.setOnLongClickListener(v -> { configureQuickDestination(false); return true; });
         savedPlaces.setOnClickListener(v -> showSavedDestinations());
-        tiles.addView(homeTile, new LinearLayout.LayoutParams(0, dp(72), 1));
-        LinearLayout.LayoutParams workPos = new LinearLayout.LayoutParams(0, dp(72), 1);
+        tiles.addView(homeTile, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams workPos = new LinearLayout.LayoutParams(0, -2, 1);
         workPos.setMargins(dp(6), 0, dp(6), 0);
         tiles.addView(workTile, workPos);
-        tiles.addView(savedPlaces, new LinearLayout.LayoutParams(0, dp(72), 1));
+        tiles.addView(savedPlaces, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams tilesPos = new LinearLayout.LayoutParams(-1, -2);
         tilesPos.topMargin = dp(8);
         homePanel.addView(tiles, tilesPos);
@@ -1202,7 +1207,7 @@ public final class MainActivity extends Activity implements LocationListener {
         metrics.setGravity(Gravity.CENTER);
         metrics.setPadding(dp(7), dp(3), dp(7), dp(3));
         metrics.setBackground(rounded(DARK, 14));
-        TextView etaCaption = text("ETA", 10, Color.rgb(189, 220, 230), true);
+        TextView etaCaption = text("ETA", 12, Color.rgb(189, 220, 230), true);
         etaCaption.setGravity(Gravity.CENTER);
         etaCaption.setVisibility(View.GONE);   // shown only for PLAN / LAST values
         metrics.addView(etaCaption);
@@ -1220,9 +1225,13 @@ public final class MainActivity extends Activity implements LocationListener {
         tripDistanceValue = text("—", 15, Color.WHITE, false);
         small.addView(tripDistanceValue);
         metrics.addView(small);
+        tripTimingNote=text("",12,Color.rgb(189,220,230),false);
+        tripTimingNote.setGravity(Gravity.CENTER);
+        tripTimingNote.setMaxLines(2);
+        metrics.addView(tripTimingNote);
         // Captions for minutes and distance are not shown; kept so labels can still be set.
-        tripMetricCaptions.add(text("MIN LEFT", 10, Color.WHITE, true));
-        tripMetricCaptions.add(text("DISTANCE LEFT", 10, Color.WHITE, true));
+        tripMetricCaptions.add(text("MIN LEFT", 12, Color.WHITE, true));
+        tripMetricCaptions.add(text("DISTANCE LEFT", 12, Color.WHITE, true));
         tripMetricsRow = metrics;
 
         LinearLayout turnCard = new LinearLayout(this);
@@ -1310,11 +1319,13 @@ public final class MainActivity extends Activity implements LocationListener {
         trafficNoticeText.setContentDescription("Traffic notice. Tap for details");
         trafficNoticeText.setPadding(dp(8),0,dp(8),0);
         trafficNoticeText.setGravity(Gravity.CENTER_VERTICAL);
-        trafficNoticeText.setSingleLine(true);
+        trafficNoticeText.setSingleLine(false);
+        trafficNoticeText.setMaxLines(3);
+        trafficNoticeText.setMinimumHeight(dp(48));
         trafficNoticeText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         trafficNoticeText.setVisibility(View.GONE);
         trafficNoticeText.setOnClickListener(v -> showTrafficTimeline());
-        LinearLayout.LayoutParams trafficPos = new LinearLayout.LayoutParams(-1, dp(30));
+        LinearLayout.LayoutParams trafficPos = new LinearLayout.LayoutParams(-1, -2);
         trafficPos.topMargin = dp(3);
         container.addView(trafficNoticeText, trafficPos);
         upcomingSpeedText = text("", 14, Color.WHITE, true);
@@ -1342,10 +1353,11 @@ public final class MainActivity extends Activity implements LocationListener {
         findParkingButton.setTextColor(DARK);
         findParkingButton.setContentDescription("Find parking near the destination");
         findParkingButton.setOnClickListener(v -> findNearbyParking());
-        arrivalRow.addView(findParkingButton, new LinearLayout.LayoutParams(dp(98), dp(38)));
+        arrivalRow.addView(findParkingButton, new LinearLayout.LayoutParams(dp(98), -2));
         arrivalRow.setTag("arrival");
         arrivalRow.setVisibility(View.GONE);
-        container.addView(arrivalRow, new LinearLayout.LayoutParams(-1, dp(48)));
+        arrivalRow.setMinimumHeight(dp(48));
+        container.addView(arrivalRow, new LinearLayout.LayoutParams(-1, -2));
         arrivalHintText.setTag(arrivalRow);
         return container;
     }
@@ -1420,15 +1432,16 @@ public final class MainActivity extends Activity implements LocationListener {
     private Button quickTile(int iconRes, String label, String detail) {
         Button button = new Button(this);
         button.setAllCaps(false);
-        button.setTextSize(14);
+        button.setTextSize(15);
         button.setTextColor(Color.WHITE);
         button.setPadding(dp(4), dp(6), dp(4), dp(6));
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(0);
+        button.setMinWidth(dp(AccessibilityPolicy.MIN_TARGET_DP));
+        button.setMinimumWidth(dp(AccessibilityPolicy.MIN_TARGET_DP));
+        button.setMinHeight(dp(AccessibilityPolicy.MIN_TARGET_DP));
+        button.setMinimumHeight(dp(AccessibilityPolicy.MIN_TARGET_DP));
         button.setCompoundDrawablePadding(dp(3));
         button.setCompoundDrawablesWithIntrinsicBounds(null, getDrawable(iconRes), null, null);
-        button.setMaxLines(2);
+        button.setMaxLines(4);
         button.setEllipsize(android.text.TextUtils.TruncateAt.END);
         GradientDrawable background = rounded(Color.rgb(25, 69, 85), 12);
         background.setStroke(dp(1), CYAN);
@@ -1440,9 +1453,10 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Bold label on the first line, smaller destination name (or hint) below. */
     private void setTileText(Button tile, String label, String detail) {
         SpannableString content = new SpannableString(label + "\n" + detail);
-        content.setSpan(new android.text.style.RelativeSizeSpan(0.8f),
+        content.setSpan(new android.text.style.RelativeSizeSpan(0.85f),
                 label.length() + 1, content.length(), 0);
         tile.setText(content);
+        tile.setContentDescription(label+": "+detail);
     }
 
     private void setHomeVisible(boolean show) {
@@ -1506,8 +1520,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(7), 0, dp(6), 0);
                 TextView name = text(item.title, 15, Color.WHITE, false);
-                name.setSingleLine(true);
-                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                name.setMaxLines(3);
+
                 row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
                 if (currentLocation != null && item.point != null) {
                     // Straight-line distance from the live GPS fix, shown on the right; "Here" when there.
@@ -1527,9 +1541,12 @@ public final class MainActivity extends Activity implements LocationListener {
                     refreshHomePanel();
                     refreshSearchSuggestions();
                 });
-                row.addView(remove, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                row.addView(remove, new LinearLayout.LayoutParams(dp(48), dp(48)));
+                row.setMinimumHeight(dp(48));
+                row.setFocusable(true);
+                row.setContentDescription("Navigate to "+item.title);
                 row.setOnClickListener(v -> selectDestination(item));
-                recentList.addView(row, new LinearLayout.LayoutParams(-1, dp(46)));
+                recentList.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 View line = new View(this);
                 line.setBackgroundColor(Color.rgb(40, 86, 104));
                 recentList.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
@@ -1625,7 +1642,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private Button roundQuickButton(String label, String description) {
         Button b = new Button(this);
         b.setText(label); b.setTextSize(18); b.setAllCaps(false); b.setPadding(0, 0, 0, 0);
-        b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(0); b.setMinimumHeight(0);
+        b.setMinWidth(dp(48)); b.setMinimumWidth(dp(48)); b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48));
         GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(DARK);
         b.setBackground(shape); b.setTextColor(Color.WHITE); b.setElevation(dp(6));
         b.setContentDescription(description);
@@ -1639,11 +1656,14 @@ public final class MainActivity extends Activity implements LocationListener {
         Button button = new Button(this);
         button.setText(label);
         button.setTextSize(12);
+        button.setSingleLine(false);
+        button.setMaxLines(4);
         button.setAllCaps(false);
         button.setPadding(0, 0, 0, 0);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(0);
+        button.setMinWidth(dp(AccessibilityPolicy.MIN_TARGET_DP));
+        button.setMinimumWidth(dp(AccessibilityPolicy.MIN_TARGET_DP));
+        button.setMinHeight(dp(AccessibilityPolicy.MIN_TARGET_DP));
+        button.setMinimumHeight(dp(AccessibilityPolicy.MIN_TARGET_DP));
         button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                 Color.rgb(221, 235, 255)));
         button.setTextColor(DARK);
@@ -1667,7 +1687,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 "Set or change Home",
                 "Set or change Work",
                 "Clear recent destinations",
-                "About DriveMate",
+                "Help and about DriveMate",
                 "Map colours · " + themeModeName(),
                 "Verified hazard alerts (when available) · " + (hazardWarningEnabled ? "On" : "Off"),
                 "Verified speed alerts (when available) · " + (speedWarningEnabled ? "On" : "Off"),
@@ -1693,7 +1713,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 "Test navigation voice",
                 "Music controls · " + (MusicControl.accessGranted(this) ? "On" : "Off · allow notification access"),
                 "Map debug overlay · " + (mapDebug ? "On" : "Off"),
-                "Auto-zoom · " + NavigationCamera.autoZoomName(autoZoom)
+                "Auto-zoom · " + NavigationCamera.autoZoomName(autoZoom),
+                "Avoid roads · " + settingsRepository.routePreferences().summary()
         };
     }
 
@@ -1711,7 +1732,7 @@ public final class MainActivity extends Activity implements LocationListener {
                             break;
                         case 5:
                             metricUnits = !metricUnits;
-                            if(vectorMap!=null && route!=null)vectorMap.setRouteEvents(route.speedSections,route.trafficSections,metricUnits,route.fetchedAtMs);if(vectorMap!=null && route!=null)vectorMap.setLanes(route.laneSections);
+                            if(vectorMap!=null && route!=null)vectorMap.setRouteEvents(route.speedSections,route.trafficFresh(System.currentTimeMillis())?route.trafficSections:Collections.emptyList(),metricUnits,route.trafficFetchedAtMs);if(vectorMap!=null && route!=null)vectorMap.setLanes(route.laneSections);
                             settingsRepository.preferences().edit()
                                     .putBoolean("metric_units", metricUnits).apply();
                             if (currentLocation != null) {
@@ -1783,12 +1804,10 @@ public final class MainActivity extends Activity implements LocationListener {
                             break;
                         case 13:
                             new AlertDialog.Builder(this).setTitle("DriveMate v" + installedVersionName())
-                                    .setMessage("DriveMate Map © OpenStreetMap contributors (ODbL 1.0). "
-                                            + "Cached vector tiles are map display only. "
-                                            + "DriveMate calculates routes and instructions on your phone from map data. No live traffic feed. " +
-                                            "Road-matching and route camera are experimental. " +
-                                            "Keep DriveMate open; never use it as your sole navigator " +
-                                            "before testing directions on a real device.")
+                                    .setMessage(AppHelp.ABOUT)
+                                    .setNeutralButton("Using DriveMate",(helpDialog,helpAction)->new AlertDialog.Builder(this)
+                                            .setTitle("Using DriveMate").setMessage(AppHelp.GUIDE)
+                                            .setPositiveButton("Close",null).show())
                                     .setPositiveButton("OK", null).show();
                             break;
                         case 14: selectThemeMode(); break;
@@ -1841,8 +1860,31 @@ public final class MainActivity extends Activity implements LocationListener {
                             settingsRepository.preferences().edit().putInt("auto_zoom", autoZoom).apply();
                             lastCameraUpdate = 0;
                             break;
+                        case 39: showRouteAvoidance(); break;
                         default: break;
         }
+    }
+
+    private void showRouteAvoidance(){
+        if(active||routing||route!=null){
+            Toast.makeText(this,"End or clear the current route before changing road avoidance",Toast.LENGTH_LONG).show();
+            return;
+        }
+        RoutePreferences current=settingsRepository.routePreferences();
+        boolean[] selected={current.avoidMotorways,current.avoidFerries,current.avoidUnpaved};
+        new AlertDialog.Builder(this).setTitle("Avoid roads")
+                .setMultiChoiceItems(new String[]{"Motorways and motorway links","Ferries","Mapped unpaved roads"},selected,
+                        (dialog,which,checked)->selected[which]=checked)
+                .setPositiveButton("Save",(dialog,which)->{
+                    // Navigation or a pending preview may have started while this dialog was open.
+                    if(active||routing||route!=null){Toast.makeText(this,"Clear the current route before changing avoidance",Toast.LENGTH_LONG).show();return;}
+                    settingsRepository.setRoutePreferences(new RoutePreferences(selected[0],selected[1],selected[2]));
+                    setStatus("Road avoidance saved · applies to new routes and reroutes");
+                }).setNeutralButton("Details",(dialog,which)->new AlertDialog.Builder(this)
+                    .setTitle("Mapped road avoidance")
+                    .setMessage("Selected road types are excluded, not just discouraged. Unknown surfaces may remain. Maps without road tags cannot apply avoidance; optional online fallback is disabled for restricted requests. A route may be unavailable. Clear any route before changing these options.")
+                    .setPositiveButton("OK",null).show())
+                .setNegativeButton("Cancel",null).show();
     }
 
     private MusicControl musicControl;
@@ -1875,7 +1917,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 if (!musicControl.hasSession()) { if (!musicControl.openSpotify(this)) Toast.makeText(this, "Start your music app first", Toast.LENGTH_SHORT).show(); return; }
                 if (action == 0) musicControl.previous(); else if (action == 1) musicControl.playPause(); else musicControl.next();
             });
-            bar.addView(b, new LinearLayout.LayoutParams(dp(46), dp(44)));
+            bar.addView(b, new LinearLayout.LayoutParams(dp(48), -2));
         }
         bar.setTag(line);
         bar.setVisibility(View.GONE);
@@ -1961,7 +2003,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 if(now-last[0]>1000){last[0]=now;final int pct=(int)(done*100/Math.max(1,total));
                     runOnUiThread(()->{if(!isFinishing())setStatus("Downloading "+p.name+" · "+pct+"%");});}
                 return !isFinishing();});
-            runOnUiThread(()->{downloadingLocalPack=false;if(!isFinishing())setStatus(p.name+" installed · map detail is now offline and fast");});
+            runOnUiThread(()->{downloadingLocalPack=false;if(!isFinishing())setStatus(p.name+" installed · map detail is available offline");});
         }catch(Exception err){runOnUiThread(()->{downloadingLocalPack=false;if(!isFinishing())showError(err.getMessage()==null?"Download failed":err.getMessage());});}});
     }
 
@@ -2010,8 +2052,8 @@ public final class MainActivity extends Activity implements LocationListener {
             final boolean metered=((ConnectivityManager)getSystemService(Context.CONNECTIVITY_SERVICE)).isActiveNetworkMetered();
             runOnUiThread(()->{
                 if(isFinishing()||active||route!=null)return;
-                new AlertDialog.Builder(this).setTitle("Faster maps: download "+p.name+"?")
-                    .setMessage("Download the full-detail map for "+p.name+" ("+(p.bytes/1_000_000L)+" MB) so the map draws instantly and works offline."
+                new AlertDialog.Builder(this).setTitle("Download map area: "+p.name+"?")
+                    .setMessage("Download the full-detail map for "+p.name+" ("+(p.bytes/1_000_000L)+" MB) to make this map detail available offline. Routing coverage is installed separately."
                         +(metered?" You are on mobile data, so Wi-Fi is better.":" You are on Wi-Fi."))
                     .setPositiveButton("Download",(d,w)->installPack(store,p))
                     .setNegativeButton("Not now",(d,w)->prefs.edit().putBoolean("pack_offer_declined_"+p.id,true).apply())
@@ -2309,6 +2351,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (drivingTurnCard != null)
             drivingTurnCard.setBackground(drivingCard(18));
         for (TextView caption : tripMetricCaptions) caption.setTextColor(subdued);
+        if(tripTimingNote!=null)tripTimingNote.setTextColor(subdued);
         for (TextView value : new TextView[]{tripEtaValue, tripMinutesValue,
                 tripDistanceValue, instructionText,
                 distanceText, journeyTimeText, etaText}) {
@@ -2545,7 +2588,7 @@ public final class MainActivity extends Activity implements LocationListener {
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setHint("TomTom API key");input.setText(incidentEnhancementKey);
         new AlertDialog.Builder(this).setTitle("Optional TomTom fallback and traffic")
-            .setMessage("DriveMate searches its own installed map data and tries its own router first, without a key. Enable TomTom only as a fallback when DriveMate has no search result or cannot calculate a local route, and for nearby traffic reports. Fallback searches and their location bias, route start and end, and a nearby traffic area box are sent to TomTom over HTTPS. Off by default. Mapped offline addresses are not a complete address register; offline routes need a downloaded region covering the journey.")
+            .setMessage("DriveMate searches its own installed map data and tries its own router first, without a key. Enable TomTom only as a fallback when DriveMate has no search result or cannot calculate a local route, and for nearby traffic reports. Fallback searches and their location bias, route start and end, and a nearby traffic area box are sent to TomTom over HTTPS. Routes with road avoidance enabled do not use an unrestricted fallback. Nearby incident reports do not establish traffic-aware local routing. Off by default. Mapped offline addresses are not a complete address register; offline routes need a downloaded region covering the journey.")
             .setView(input).setPositiveButton("Enable",(d,w)->{
                 String key=input.getText().toString().trim();
                 if(!NativeEnhancementPolicy.enabled(true,key)){showError("Enter a valid optional TomTom API key.");return;}
@@ -3167,10 +3210,10 @@ public final class MainActivity extends Activity implements LocationListener {
         String detail = (via.isEmpty() ? "" : "Via " + via + " · ")
                 + NavigationUnits.displayDistance(calculated.lengthMetres, metricUnits)
                 + " · " + NavigationUnits.duration(calculated.timeSeconds);
-        if (calculated.trafficDelaySeconds > 0) {
+        if (calculated.trafficDelaySeconds > 0 && calculated.trafficFresh(System.currentTimeMillis())) {
             detail += " · traffic +" + NavigationUnits.duration(calculated.trafficDelaySeconds);
         } else {
-            detail += RouteMessages.traffic(calculated.live());
+            detail += RouteMessages.traffic(calculated.live(),calculated.trafficFetchedAtMs,System.currentTimeMillis());
         }
         return detail;
     }
@@ -3273,7 +3316,8 @@ public final class MainActivity extends Activity implements LocationListener {
         applyDrivingControls();
         stopButton.setText("End");
         stopButton.setContentDescription("End navigation");
-        setStatus("Navigating" + (route.live() ? " · live traffic" : ""));
+        setStatus("Navigating" + RouteMessages.traffic(route.live(),route.trafficFetchedAtMs,System.currentTimeMillis()));
+        updateTimingNote();
         mapReview.clear(); comparisonRoute=null; comparisonBusy=false; comparisonRequestedAt=0; reviewGeneration++; requestComparison();
         guidancePositionConfirmed=false;joiningRoute=false;lastJoinCameraAt=-1;
         nextInstruction="";
@@ -3651,7 +3695,8 @@ public final class MainActivity extends Activity implements LocationListener {
         boolean valid=assessedRoute==route&&assessedActive==active&&assessedMode==rerouteMode&&now>=assessedAt
                 &&(first||assessedFix==fix&&now-assessedAt<=250
                 &&(fix==null||(assessedAt-fix.getTime()<=LocationThresholds.GPS_LOST_AFTER_MS)==(now-fix.getTime()<=LocationThresholds.GPS_LOST_AFTER_MS))
-                &&(route==null||(assessedAt-route.fetchedAtMs<=480000)==(now-route.fetchedAtMs<=480000)));
+                &&(route==null||route.trafficFresh(assessedAt)==route.trafficFresh(now))
+                &&candidate.trafficFresh(assessedAt)==candidate.trafficFresh(now));
         if(!valid){
             if(retries>=3){routing=false;setStatus("GPS changed during route update · current route retained");return;}
             final TomTomApi.Route previous=route;final boolean driving=active;final int mode=rerouteMode;
@@ -3787,7 +3832,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (vectorMap != null) {
             vectorMap.setBuildingContext("DriveMate".equals(calculated.provider)?ownEndpoint():"",calculated.geometrySourceSha);
             vectorMap.setPreparedRoute(calculated);
-            vectorMap.setRouteEvents(calculated.speedSections,calculated.trafficSections,metricUnits,calculated.fetchedAtMs);
+            vectorMap.setRouteEvents(calculated.speedSections,calculated.trafficFresh(System.currentTimeMillis())?calculated.trafficSections:Collections.emptyList(),metricUnits,calculated.trafficFetchedAtMs);
             vectorMap.setLanes(calculated.laneSections);
             if (preview) {
                 // Fit once the preview panel has laid out, so the whole route
@@ -3970,7 +4015,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         NavigationGuidanceEngine.Metrics metrics=result.metrics;
         if(metrics==null){suspendPositionGuidance("POSITION UNCERTAIN · CHECK ROAD SIGNS","Waiting for a fresh position");return;}
-        RoadGuidanceSnapshot roads=result.roads==null||wall<result.roadWall||((result.roadWall-route.fetchedAtMs>=0)!=(wall-route.fetchedAtMs>=0))||((result.roadWall-route.fetchedAtMs<=480000)!=(wall-route.fetchedAtMs<=480000))?RoadGuidanceSnapshot.EMPTY:result.roads;
+        RoadGuidanceSnapshot roads=result.roads==null||wall<result.roadWall||route.trafficFresh(result.roadWall)!=route.trafficFresh(wall)||((result.roadWall-route.fetchedAtMs>=0)!=(wall-route.fetchedAtMs>=0))||((result.roadWall-route.fetchedAtMs<=480000)!=(wall-route.fetchedAtMs<=480000))?RoadGuidanceSnapshot.EMPTY:result.roads;
         double leftMetres=metrics.remaining;
         ArrivalPolicy.State arrival=metrics.arrival;
         if (arrival == ArrivalPolicy.State.ARRIVED) {
@@ -3990,7 +4035,8 @@ public final class MainActivity extends Activity implements LocationListener {
         etaText.setText("ETA: " + etaClock);
         // The compact journey summary is kept at the bottom of the screen.
         tripEtaValue.setText(etaClock);
-        tripEtaValue.setContentDescription("Estimated arrival " + etaClock);
+        tripEtaValue.setContentDescription("Estimated arrival " + etaClock + ". " + route.timingLabel(System.currentTimeMillis()));
+        updateTimingNote();
         tripMinutesValue.setText(TripHeaderFormat.minutesLeft(seconds));
         tripMinutesValue.setContentDescription(
                 TripHeaderFormat.minutesLeft(seconds) + " remaining");
@@ -4134,6 +4180,14 @@ public final class MainActivity extends Activity implements LocationListener {
         updateDrivingCamera(fix, projected, step.routeOffsetMetres);
         // Turn instructions are spoken by the engine (DetachedNavigation), which uses the same rules.
     }
+    private void updateTimingNote(){
+        long now=System.currentTimeMillis();
+        if(tripTimingNote!=null)tripTimingNote.setText(route==null?"":route.timingLabel(now));
+        boolean fresh=route!=null&&route.trafficFresh(now);
+        if(route!=null&&(timingNoteRoute!=route||timingNoteFresh!=fresh)&&vectorMap!=null)
+            vectorMap.setRouteEvents(route.speedSections,fresh?route.trafficSections:Collections.emptyList(),metricUnits,route.trafficFetchedAtMs);
+        timingNoteRoute=route;timingNoteFresh=fresh;
+    }
     private void updateCurrentRoadPill(String roadName){
         if(currentRoadPill==null)return;
         String name=active&&!gpsLost?roadName:"";
@@ -4272,7 +4326,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private void showTrafficTimeline() {
         if (!active || route == null || currentLocation == null) return;
-        if (System.currentTimeMillis() - route.fetchedAtMs > 480000) {
+        if (!route.trafficFresh(System.currentTimeMillis())) {
             Toast.makeText(this, "Route traffic information is old; refresh the route",
                     Toast.LENGTH_LONG).show();
             return;
@@ -4363,6 +4417,8 @@ public final class MainActivity extends Activity implements LocationListener {
         navigationRuntime.end();NavigationService.stop(this,navigationRuntime);
         resubscribeLocationForMode();
         route = null;
+        timingNoteRoute=null;
+        if(tripTimingNote!=null)tripTimingNote.setText("");
         positionEngine.installRoute(null,null);indexedPath=null;guidanceIndex=null;
         routeBridge.setRoute(null);
         if (currentRoadPill != null) currentRoadPill.setVisibility(View.GONE);

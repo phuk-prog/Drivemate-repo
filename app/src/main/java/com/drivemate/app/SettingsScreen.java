@@ -50,8 +50,9 @@ final class SettingsScreen {
         close.setAllCaps(false);
         close.setTextColor(DARK);
         close.setBackground(round(CYAN, density, 12));
+        close.setMinHeight(px(density,48));
         close.setOnClickListener(v -> d.dismiss());
-        header.addView(close, new LinearLayout.LayoutParams(px(density, 84), px(density, 44)));
+        header.addView(close, new LinearLayout.LayoutParams(px(density, 84), -2));
         root.addView(header);
 
         EditText search = new EditText(a);
@@ -107,6 +108,9 @@ final class SettingsScreen {
                     value.setMaxWidth(px(density, 170));
                     row.addView(value);
                     row.setContentDescription(l[index]);
+                    row.setFocusable(true);
+                    name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     row.setOnClickListener(v -> {
                         if (SettingsGroups.closesScreen(index)) { d.dismiss(); run.accept(index); return; }
                         run.accept(index);
@@ -130,6 +134,7 @@ final class SettingsScreen {
             @Override public void afterTextChanged(Editable s) { rebuild[0].run(); }
         });
         int[] taps = {0};
+        title.setMinimumHeight(px(density,48));
         title.setOnClickListener(v -> {
             if (++taps[0] < SettingsGroups.DEVELOPER_TAPS) return;
             taps[0] = 0;

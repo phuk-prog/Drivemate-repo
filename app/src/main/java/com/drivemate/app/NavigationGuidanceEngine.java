@@ -131,13 +131,13 @@ final class NavigationGuidanceEngine {
         Metrics(double remaining,long seconds,ArrivalPolicy.State arrival){this.remaining=remaining;this.seconds=seconds;this.arrival=arrival;}
     }
     private static double updatedSpeed(double old,Facts f){return f.hasSpeed&&f.speed>=3?(old==0?f.speed:.88*old+.12*f.speed):old;}
-    private static Metrics calculateMetrics(Facts f,long now,double speed,ArrivalPolicy arrival){
+    private static Metrics calculateMetrics(Facts f,long now,ArrivalPolicy arrival){
         ArrivalPolicy.State state=arrival.observe(f.destinationDistance,f.remaining,f.matched.progress.offRouteMetres,
                 f.accuracy,f.hasSpeed?f.speed:Float.POSITIVE_INFINITY,f.fixAt,now);
-        return new Metrics(f.remaining,GuidanceLogic.remainingSeconds(f.remaining,f.route.lengthMetres,f.route.timeSeconds,speed),state);
+        return new Metrics(f.remaining,f.route.remainingSeconds(f.matched.progress.alongMetres),state);
     }
     Metrics metrics(Facts f,long now){
-        observedSpeed=updatedSpeed(observedSpeed,f);return calculateMetrics(f,now,observedSpeed,arrival);
+        observedSpeed=updatedSpeed(observedSpeed,f);return calculateMetrics(f,now,arrival);
     }
     int nextInstruction(NavigationPositionEngine position,Facts f){
         int next=position.instruction(f.route.instructionOffsets,f.matched.progress.alongMetres,previousInstructionIndex);
