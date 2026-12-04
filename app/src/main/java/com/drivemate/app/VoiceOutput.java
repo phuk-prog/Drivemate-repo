@@ -169,9 +169,9 @@ final class VoiceOutput {
     }
 
     private AudioDeviceInfo outputDevice(int m) {
+        if (audio == null || (m != VoiceRouting.PHONE_SPEAKER && m != VoiceRouting.BLUETOOTH_MEDIA)) return null;
         int type = m == VoiceRouting.PHONE_SPEAKER ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
-                : m == VoiceRouting.BLUETOOTH_MEDIA ? AudioDeviceInfo.TYPE_BLUETOOTH_A2DP : -1;
-        if (type < 0 || audio == null) return null;
+                : AudioDeviceInfo.TYPE_BLUETOOTH_A2DP;
         for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (d.getType() == type) return d;
         return null;
     }

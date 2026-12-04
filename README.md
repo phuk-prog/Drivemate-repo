@@ -13,7 +13,7 @@ python3 tools/fetch_pinned_map.py
 ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
 ```
 
-The public GitHub Actions workflow runs these checks on pull requests and main. It uses no signing credentials and does not publish APKs. See the [repository workflow](docs/REPOSITORY-WORKFLOW.md) for the release handoff and [historical notes](docs/HISTORY.md) for earlier changes.
+The public GitHub Actions workflow runs the build, unit tests, Android lint, navigation replay and dependency checks on pull requests and main. It uses no signing credentials and does not publish APKs. See the [repository workflow](docs/REPOSITORY-WORKFLOW.md) for the release handoff and [historical notes](docs/HISTORY.md) for earlier changes.
 
 Automated results are engineering evidence, not physical-road validation. Do not rely on a test build for driving.
 
