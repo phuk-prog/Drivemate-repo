@@ -5,8 +5,7 @@
 DriveMate's header and About dialog now use the installed Android package's
 version name instead of hard-coding `v1.5.1`. Previously the signed 1.6.0
 APK was correctly built from `versionCode 100600` but could still display
-`v1.5.1` within the app. This fix advances to `versionCode 100601` so
-owners can update in place with the existing stable signing certificate.
+`v1.5.1` within the app. This fix advances to `versionCode 100601` for that build.
 Navigation and routing behaviour are unchanged from v1.6.0.
 
 ## DriveMate v1.6.0 — forward-looking junction camera
@@ -68,7 +67,7 @@ and saved preferences. Version code: `100301`.
 
 The 22 November 2026 reference screenshots informed the navy/cyan design: a large on-map DriveMate header with a turquoise road mark, a prominent destination search bar with an Android speech-search button, map/GPS/speed controls, and Home/Work/Saved Places/Recent Destinations cards. Navigating switches to the existing route-preview and spoken-guidance panel.
 
-**Important:** The package identity now matches original Drivemate (`com.drivemate.android`), but its former signing certificate is unknown. You may need to uninstall the older Drivemate install **once**, and also remove the separately installed `com.drivemate.app` DriveMate GPS package. From this release onward, only APKs signed with the owner's **same private signing key** can update in place; see [Updating and signing](docs/UPDATING-AND-SIGNING.md). Never put the keystore in this public repo.
+[Current installation guidance](UPDATING-AND-SIGNING.md).
 
 ## DriveMate v1.3.2 — map responsiveness fix
 
@@ -93,8 +92,7 @@ permanent application ID `com.drivemate.android`:
 The fast camera reduces avoidable *application-level* delay. Map tiles may
 still load slowly on poor internet connections or if TomTom tiles are slow.
 This app is not certified for real-road navigation, and a successful build
-does not replace testing on the intended phone. The APK must be signed using
-the same private DriveMate v1.2 certificate as previous installable releases.
+does not replace testing on the intended phone.
 Version: `1.3.2`; version code: `100302`.
 
 ## v1.2.2 — Junction-focused driving view
@@ -110,7 +108,7 @@ Changes based on actual DriveMate screenshots from an Android phone:
 
 **Important limitations:** the road camera uses TomTom REST geometry and GPS rather than a certified map-matching navigation SDK. At roundabouts or on parallel roads, GPS geometry may still snap to the wrong segment. Distinguishing a true routing problem from a display/position problem requires an anonymised TomTom route response and controlled device testing. This release is not validated for real-road use. Do not manipulate the screen while driving.
 
-Version code 100202, app ID `com.drivemate.android`, for installation over the privately signed v1.2.x versions when signed with the same owner's certificate.
+Version code 100202, app ID `com.drivemate.android`,.
 
 ## v1.2 additions
 

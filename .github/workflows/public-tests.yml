@@ -1,0 +1,33 @@
+name: DriveMate public tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - name: Verify wrapper and app metadata
+        run: |
+          echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          python3 tools/check-action-pins.py
+          python3 tools/check_release_version.py
+          python3 tools/check_map_lock.py
+      - name: Fetch checksum-verified map asset
+        run: python3 tools/fetch_pinned_map.py
+      - name: Run unit tests and compile the debug application
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug

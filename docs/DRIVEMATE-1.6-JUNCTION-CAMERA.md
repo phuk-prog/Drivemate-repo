@@ -55,4 +55,4 @@
    fallback. Raster must remain usable even though pitch is unavailable.
 
 Package: `com.drivemate.android`; version `1.6.0`; version code `100600`.
-Keep the owner's existing private signing certificate for installable updates.
+See [current installation guidance](UPDATING-AND-SIGNING.md).

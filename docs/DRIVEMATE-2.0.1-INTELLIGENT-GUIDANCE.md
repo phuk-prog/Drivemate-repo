@@ -1,6 +1,6 @@
 # DriveMate 2.0.1 intelligent guidance candidate
 
-RC13 base, stable Android ID, existing signing certificate. Candidate versionCode 200013.
+RC13 base; Android app ID unchanged. Candidate versionCode 200013.
 - Adaptive navy guidance card: distance, action, road, signs, lane cues and following action.
 - Provider-bounded roundabout exit in visual and spoken wording. Path-only curved geometry trace when conservative checks pass; no fabricated branches or lane counts.
 - Speed-adaptive voice tiers retained. Spoken lane guidance only from trusted route-indexed recommendations; close following turn and UK road-reference pronunciation.

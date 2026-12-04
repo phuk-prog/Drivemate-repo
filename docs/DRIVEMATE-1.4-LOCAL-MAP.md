@@ -35,7 +35,7 @@ The native DriveMate GPS app (`com.drivemate.android`) now has an optional
 
 Source repositories:
 
-- Android application: https://github.com/phuk-prog/Drivemate-app
+- Android application: https://github.com/phuk-prog/Drivemate-repo
 - Source map tiles: https://github.com/phuk-prog/Drivemate-map
 
 Vector map: © OpenStreetMap contributors, ODbL 1.0.
@@ -75,12 +75,11 @@ Do not claim otherwise.
   upon while driving. The older road-navigation flow is intentionally
   preserved as a fallback.
 
-## Build, sign and install
+## Build and test
 
 The Android CI workflow downloads and verifies the pinned world archive
 using `python3 tools/fetch_pinned_map.py`, then runs unit tests and compiles
-debug and unsigned release APKs. Release APKs must be signed with the
-existing private DriveMate v1.2 owner certificate to update in place.
+the debug app. See the current installation guidance in [Updating DriveMate](UPDATING-AND-SIGNING.md).
 Version: `1.4.0`, Android version code `100400`, package:
 `com.drivemate.android`.
 

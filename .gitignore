@@ -11,3 +11,6 @@ app/src/main/assets/world-z0-6.pmtiles.downloading
 
 app/src/androidTest/assets/dmtiles-five-ways/
 five-ways-benchmark-work/
+
+__pycache__/
+*.py[cod]
