@@ -14,6 +14,10 @@ final class SessionRouting {
         Decision(Kind kind,int saving){this.kind=kind;this.saving=saving;}
     }
     static TomTomApi.Route calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing)throws Exception{
+        return calculate(app,start,end,bearing,false,message->{});
+    }
+    static TomTomApi.Route calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing,
+                                     boolean prepareArea,LocalRoutingPack.Progress progress)throws Exception{
         SharedPreferences prefs=app.getSharedPreferences("drivemate_settings",Context.MODE_PRIVATE);
         String key=prefs.getString("incident_enhancement_key","");
         if(!NativeEnhancementPolicy.enabled(prefs.getBoolean("incident_enhancement_consent",false),key))key="";
@@ -24,7 +28,7 @@ final class SessionRouting {
         }catch(SecurityException ignored){}
         final String fallbackKey=key;final boolean connected=online;
         TomTomApi.Route result=NativeFirst.choose(
-                ()->new NativeRegionalRouter(app).preview(start,end,bearing),
+                ()->new NativeRegionalRouter(app).preview(start,end,bearing,prepareArea,progress),
                 ()->OnlineFirst.route(fallbackKey,start,end,connected));
         if(result==null)throw new java.io.IOException("No local route. Download a routing area covering the journey, or enable the optional TomTom fallback.");
         result.prepareBridge();return result;

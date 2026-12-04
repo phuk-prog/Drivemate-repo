@@ -177,7 +177,8 @@ public final class DmTileEngine {
                 if(!hasExit)continue;
             }else if(!incoming.contains(n.id))continue;
             double d=GeoMath.distance(p,n.point);if(d>=SNAP_RADIUS_METRES)continue;double score=d;
-            if(origin&&Double.isFinite(travelBearing))score+=StartSnap.penaltyMetres(travelBearing,exitBearings(n,allowed));
+            if(origin&&Double.isFinite(travelBearing))score+=StartSnap.penaltyMetres(travelBearing,exitBearings(n,allowed))
+                    +StartSnap.positionPenaltyMetres(travelBearing,GeoMath.bearingDegrees(p,n.point),d);
             if(score<SNAP_RADIUS_METRES)found.add(new Object[]{score,n});
             }
         }
@@ -231,13 +232,13 @@ public final class DmTileEngine {
                 if(SystemClock.elapsedRealtime()-began>=25000)throw lastFailure!=null?lastFailure:new CoverageException("No connected route inside pilot limits");
                 Node a=starts.get(i),b=ends.get(j);if(a.id==b.id)continue;
                 attempts++;
-                try{return searchRoute(a,b,allowed,penalisedWays,began);}catch(CoverageException noPath){lastFailure=noPath;}
+                try{return searchRoute(a,b,allowed,penalisedWays,began,travelBearing);}catch(CoverageException noPath){lastFailure=noPath;}
             }
         }
         if(lastFailure==null)throw new IOException("Same snapped junction");
         throw lastFailure;
     }
-    private Route searchRoute(Node a,Node b,Set<String> allowed,Set<Long> penalisedWays,long began)throws Exception{
+    private Route searchRoute(Node a,Node b,Set<String> allowed,Set<Long> penalisedWays,long began,double travelBearing)throws Exception{
         Map<String,Long> lower=planner.lowerBounds(b.cell);
         PriorityQueue<State> q=new PriorityQueue<>(Comparator.comparingDouble(s->s.priority));LongCostTable best=new LongCostTable();
         q.add(new State(a,0,0,0,0,0,0,null));best.put(0L,0.0);int count=0;
@@ -254,6 +255,7 @@ public final class DmTileEngine {
                 double cost=s.cost+seconds*(penalisedWays!=null&&penalisedWays.contains(way)?AlternativeRoutes.PENALTY_FACTOR:1.0);if(cost+1e-7>=best.getOrDefault(id,Double.POSITIVE_INFINITY))continue;
                 String nextCell=here.eCell[i];if(allowed!=null&&!allowed.contains(nextCell))continue;
                 Node next=load(nextCell).nodes.get(dst);if(next==null)throw new IOException("Broken cross-tile connection");
+                if(s.parent==null&&!StartSnap.allowsDeparture(travelBearing,GeoMath.bearingDegrees(here.point,next.point)))continue;
                 if(s.parent!=null)cost+=TurnPenalty.seconds(s.parent.node.point,s.node.point,next.point);
                 if(cost+1e-7>=best.getOrDefault(id,Double.POSITIVE_INFINITY))continue;
                 best.put(id,cost);State ns=new State(next,id,way,s.node.id,cost,s.distance+length,cost+Math.max(GeoMath.distance(next.point,b.point)*3.6/HEURISTIC_KMH,lower.getOrDefault(next.cell,0L)/1000.0),s);ns.real=s.real+seconds;q.add(ns);

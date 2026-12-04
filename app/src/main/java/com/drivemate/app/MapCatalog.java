@@ -93,11 +93,13 @@ final class MapCatalog {
 
     /** Fetches the catalog when the stored one is older than 12 hours (or force). Keeps the old one unless the
      *  new one verifies. Returns the catalog in use afterwards. Call off the main thread. */
-    static Snapshot refresh(Context context,boolean force){
+    interface Fetcher { byte[] get(String address,int max)throws IOException; }
+    static Snapshot refresh(Context context,boolean force){return refresh(context,force,MapCatalog::fetch);}
+    static Snapshot refresh(Context context,boolean force,Fetcher fetcher){
         File d=dir(context);File stamp=new File(d,"checked");
         if(!force&&stamp.isFile()&&System.currentTimeMillis()-stamp.lastModified()<REFRESH_MS)return current(context);
         try{
-            byte[] raw=fetch(URL_BASE+"catalog.json",MAX_BYTES),sig=fetch(URL_BASE+"catalog.json.sig",4096);
+            byte[] raw=fetcher.get(URL_BASE+"catalog.json",MAX_BYTES),sig=fetcher.get(URL_BASE+"catalog.json.sig",4096);
             if(!verify(raw,new String(sig,StandardCharsets.US_ASCII),PUBLIC_KEY))throw new IOException("Map catalog signature invalid");
             Snapshot s=parse(raw);
             if(!d.isDirectory()&&!d.mkdirs())throw new IOException("Catalog storage unavailable");
@@ -106,7 +108,7 @@ final class MapCatalog {
             write(stamp,new byte[0]);
             return s;
         }catch(Exception e){
-            try{if(d.isDirectory())write(stamp,new byte[0]);}catch(IOException ignored){}
+            // A failed fetch must not suppress recovery for twelve hours. Keep the last verified catalog.
             return current(context);
         }
     }

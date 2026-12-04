@@ -19,6 +19,20 @@ public final class StartSnap {
     public static final double ROUGH_PENALTY_METRES = 80;
     public static final double OPPOSED_PENALTY_METRES = 600;
 
+    /** First road edge must not point behind a reliably moving car. Unknown heading keeps normal routing. */
+    public static boolean allowsDeparture(double travelBearing, double edgeBearing) {
+        if (!Double.isFinite(travelBearing)) return true;
+        if (!Double.isFinite(edgeBearing)) return false;
+        double d = Math.abs(((edgeBearing - travelBearing) % 360 + 540) % 360 - 180);
+        return d <= 100;
+    }
+
+    /** Penalise a junction behind the car even if it has an unrelated forward exit. */
+    public static double positionPenaltyMetres(double travelBearing, double bearingToNode, double distance) {
+        return Double.isFinite(travelBearing) && distance > 25 && !allowsDeparture(travelBearing, bearingToNode)
+                ? OPPOSED_PENALTY_METRES : 0;
+    }
+
     /**
      * @param travelBearing car heading in degrees, or NaN when unknown
      * @param exitBearings bearings of the junction's usable exits; may be empty

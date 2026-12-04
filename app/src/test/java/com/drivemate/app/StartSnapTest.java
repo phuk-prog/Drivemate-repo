@@ -4,6 +4,19 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class StartSnapTest {
+    @Test public void actualFirstEdgeCannotReverseDespiteForwardExitAtJunction() {
+        assertTrue(StartSnap.allowsDeparture(90, 90));
+        assertFalse(StartSnap.allowsDeparture(90, 270));
+        assertTrue(StartSnap.allowsDeparture(350, 10));
+        assertTrue(StartSnap.allowsDeparture(Double.NaN,270));
+        assertFalse(StartSnap.allowsDeparture(90,Double.NaN));
+    }
+    @Test public void behindNodeIsPenalisedEvenWithForwardExit() {
+        assertEquals(600,StartSnap.positionPenaltyMetres(0,180,50),0);
+        assertEquals(0,StartSnap.positionPenaltyMetres(0,180,10),0);
+        assertEquals(0,StartSnap.positionPenaltyMetres(0,20,50),0);
+    }
+
     @Test public void unknownHeadingAddsNoPenalty() {
         assertEquals(0, StartSnap.penaltyMetres(Double.NaN, new double[] {10, 200}), 0);
     }

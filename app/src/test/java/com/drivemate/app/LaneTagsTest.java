@@ -6,6 +6,18 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class LaneTagsTest {
+    @Test public void oneWayDirectionalLanesAreNotDiscarded() throws Exception {
+        JSONObject w=new JSONObject().put("oneway","yes").put("turn:lanes:forward","left|through").put("lanes:forward",2);
+        RouteIntelligence.LaneSection lanes=LaneTags.section(w,Boolean.TRUE,"TURN_LEFT",-90,0,300);
+        assertNotNull(lanes);assertTrue(lanes.lanes.get(0).recommended);
+        w.put("lanes:forward",3);assertNull(LaneTags.section(w,Boolean.TRUE,"TURN_LEFT",-90,0,300));
+    }
+    @Test public void reverseOneWayUsesBackwardLaneTags() throws Exception {
+        JSONObject w=new JSONObject().put("oneway","-1").put("turn:lanes:backward","through|right").put("lanes:backward",2);
+        assertEquals("through|right",LaneTags.value(w,null));
+        assertNotNull(LaneTags.section(w,Boolean.FALSE,"TURN_RIGHT",90,0,300));
+    }
+
     @Test public void parsesLanesAndMultipleDirections() {
         List<List<String>> lanes = LaneTags.parse("left|through;right|right", 3);
         assertEquals(3, lanes.size());

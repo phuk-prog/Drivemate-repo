@@ -45,7 +45,11 @@ public final class LaneTags {
      */
     static String value(JSONObject tags, Boolean forward) {
         if (tags == null) return "";
-        if (oneway(tags)) return tags.optString("turn:lanes", "").trim();
+        if (oneway(tags)) {
+            Boolean direction=forward!=null?forward:!"-1".equals(tags.optString("oneway"));
+            String directed=tags.optString(direction?"turn:lanes:forward":"turn:lanes:backward", "").trim();
+            return directed.isEmpty()?tags.optString("turn:lanes", "").trim():directed;
+        }
         if (forward == null) return "";               // two-way road, direction unknown: never guess
         String own = tags.optString(forward ? "turn:lanes:forward" : "turn:lanes:backward", "").trim();
         // Older tagging: plain turn:lanes on a two-way way describes its forward direction only.
@@ -56,7 +60,11 @@ public final class LaneTags {
     /** Lane count for the travel direction, or 0 when not mapped (no count check then). */
     static int count(JSONObject tags, Boolean forward) {
         if (tags == null) return 0;
-        if (oneway(tags)) return tags.optInt("lanes", 0);
+        if (oneway(tags)) {
+            Boolean direction=forward!=null?forward:!"-1".equals(tags.optString("oneway"));
+            String key=direction?"lanes:forward":"lanes:backward";
+            return tags.has(key)?tags.optInt(key,0):tags.optInt("lanes",0);
+        }
         if (forward == null) return 0;
         String key = forward ? "lanes:forward" : "lanes:backward";
         if (tags.has(key)) return tags.optInt(key, 0);

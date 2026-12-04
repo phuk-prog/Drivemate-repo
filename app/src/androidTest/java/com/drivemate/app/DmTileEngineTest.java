@@ -68,4 +68,96 @@ public class DmTileEngineTest{
         DmTileEngine broken=new DmTileEngine(raw,hash,name->new ByteArrayInputStream(new byte[]{1,2,3}));
         try{broken.retainJourney(broken.keys());fail("Accepted broken tile");}catch(IOException expected){}
     }
+    @Test public void headingConstrainsActualDepartureNotJustJunctionChoice() throws Exception {
+        String k="1060_-40";
+        JSONArray nodes=new JSONArray()
+            .put(testNode(1,53000000,-1990000,k,new long[][]{{2,50000},{3,1000}}))
+            .put(testNode(2,53000000,-1988500,k,new long[][]{{4,50000}}))
+            .put(testNode(3,53000000,-1991500,k,new long[][]{{4,1000}}))
+            .put(testNode(4,53001000,-1991500,k,new long[][]{}));
+        JSONObject tile=new JSONObject().put("nodes",nodes).put("features",new JSONArray()).put("places",new JSONArray());
+        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+        try(java.util.zip.GZIPOutputStream out=new java.util.zip.GZIPOutputStream(bytes)){
+            out.write(tile.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        byte[] compressed=bytes.toByteArray();
+        JSONObject meta=new JSONObject().put("name",k+".dmt.gz").put("sha256",DmTileEngine.sha(compressed)).put("bytes",compressed.length);
+        byte[] manifest=new JSONObject().put("format","drivemate-tiles-v1").put("license","ODbL-1.0").put("cell_microdegrees",50000)
+            .put("global_rules",new JSONObject()).put("tiles",new JSONObject().put(k,meta)).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        DmTileEngine engine=new DmTileEngine(manifest,DmTileEngine.sha(manifest),name->new ByteArrayInputStream(compressed));
+        GeoMath.Point start=new GeoMath.Point(53,-1.99),end=new GeoMath.Point(53.001,-1.9915);
+        assertEquals(Long.valueOf(3),engine.route(start,end).nodeIds.get(1));
+        DmTileEngine.Route forward=engine.route(start,end,null,90,null);
+        assertEquals(Long.valueOf(1),forward.nodeIds.get(0));
+        assertEquals(Long.valueOf(2),forward.nodeIds.get(1));
+    }
+    private static JSONArray testNode(long id,int lat,int lon,String cell,long[][] exits) throws Exception {
+        JSONArray edges=new JSONArray();
+        for(long[] e:exits)edges.put(new JSONArray().put(id*10+e[0]).put(e[0]).put(cell).put(id*100+e[0]).put(200000).put(e[1]));
+        return new JSONArray().put(id).put(lat).put(lon).put(edges).put(new JSONArray());
+    }
+
+    @Test public void confirmedDepartureReroutesWithoutDoubleDebounce() {
+        NavigationGuidanceEngine lost=new NavigationGuidanceEngine();lost.confirmedSinceRouteInstall=true;
+        for(int i=0;i<4;i++)assertFalse(departure(lost,100000+i*1000,0,90,8).reroute);
+        assertTrue(departure(lost,104000,0,90,8).reroute);
+        NavigationGuidanceEngine off=new NavigationGuidanceEngine();off.confirmedSinceRouteInstall=true;
+        assertFalse(departure(off,100000,60,90,8).reroute);
+        assertFalse(departure(off,101000,60,90,8).reroute);
+        assertTrue(departure(off,103000,60,90,8).reroute);
+        NavigationGuidanceEngine wrong=new NavigationGuidanceEngine();wrong.confirmedSinceRouteInstall=true;
+        assertFalse(departure(wrong,100000,0,270,8).reroute);
+        assertTrue(departure(wrong,102000,0,270,8).reroute);
+        NavigationGuidanceEngine gap=new NavigationGuidanceEngine();gap.confirmedSinceRouteInstall=true;
+        assertFalse(departure(gap,100000,60,90,8).reroute);
+        assertFalse(departure(gap,110000,60,90,8).reroute);
+        assertFalse(departure(gap,111000,60,90,80).reroute);
+    }
+    private static NavigationGuidanceEngine.Departure departure(NavigationGuidanceEngine engine,long now,double off,float bearing,float accuracy) {
+        List<GeoMath.Point> points=Arrays.asList(new GeoMath.Point(53,-1.99),new GeoMath.Point(53,-1.98));
+        TomTomApi.Route route=new TomTomApi.Route(points,Collections.emptyList(),GeoMath.length(points),60,0,
+            Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),NativeRegionalRouter.PROVIDER);
+        android.location.Location fix=new android.location.Location("gps");fix.setLatitude(53);fix.setLongitude(-1.99);
+        fix.setAccuracy(accuracy);fix.setSpeed(10);fix.setBearing(bearing);fix.setTime(now);
+        NavigationMatch.State match=new NavigationMatch.State(new GeoMath.Progress(0,off,route.lengthMetres),false,
+            accuracy>35?NavigationMatch.Reason.POOR_ACCURACY:NavigationMatch.Reason.OUTSIDE_WINDOW,false);
+        NavigationGuidanceEngine.Facts facts=NavigationGuidanceEngine.facts(route,new TomTomApi.Destination("Test","",points.get(1)),fix,match);
+        return engine.assess(facts,fix,now,0,0,0,false);
+    }
+
+    @Test public void failedCatalogFetchDoesNotBlockRecoveryForTwelveHours() throws Exception {
+        Context base=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File root=new File(base.getCacheDir(),"catalog-retry-"+System.nanoTime());assertTrue(root.mkdirs());
+        File folder=new File(root,"map-catalog");assertTrue(folder.mkdirs());
+        Context isolated=new android.content.ContextWrapper(base){
+            @Override public File getFilesDir(){return root;}
+            @Override public Context getApplicationContext(){return this;}
+        };
+        int[] requests={0};
+        MapCatalog.Fetcher unavailable=(url,max)->{requests[0]++;throw new IOException("Synthetic offline failure");};
+        MapCatalog.refresh(isolated,false,unavailable);
+        MapCatalog.refresh(isolated,false,unavailable);
+        assertEquals(2,requests[0]);assertFalse(new File(folder,"checked").exists());
+        assertTrue(folder.delete());assertTrue(root.delete());
+    }
+
+    @Test public void verifiedLocalLanesSurviveLongJourneyButTrafficExpires() throws Exception {
+        List<GeoMath.Point> points=Arrays.asList(new GeoMath.Point(53,-1.99),new GeoMath.Point(53,-1.98));
+        RouteIntelligence.LaneSection lanes=LaneTags.section(new JSONObject().put("oneway","yes")
+            .put("turn:lanes:forward","left|through").put("lanes:forward",2),Boolean.TRUE,"TURN_LEFT",-90,0,300);
+        assertNotNull(lanes);
+        TomTomApi.Route route=new TomTomApi.Route(points,Collections.emptyList(),GeoMath.length(points),600,0,
+            Collections.singletonList(lanes),Collections.emptyList(),
+            Collections.singletonList(new RouteIntelligence.TrafficSection(100,200,60,"ROADWORKS")),NativeRegionalRouter.PROVIDER);
+        route.geometrySourceSha=NativeRegionPacks.SOURCE;
+        android.location.Location fix=new android.location.Location("gps");fix.setSpeed(10);
+        long now=route.fetchedAtMs+540000;
+        RoadGuidanceSnapshot old=RoadGuidanceSnapshot.calculate(route,fix,50,0,8,250,true,false,now);
+        assertTrue(old.confident);assertSame(lanes,old.lanes);assertNull(old.traffic);
+        assertNull(RoadGuidanceSnapshot.calculate(route,fix,50,0,80,250,true,false,now).lanes);
+        assertNull(RoadGuidanceSnapshot.calculate(route,fix,50,0,8,250,true,true,now).lanes);
+        route.geometrySourceSha="";
+        assertNull(RoadGuidanceSnapshot.calculate(route,fix,50,0,8,250,true,false,now).lanes);
+    }
+
 }

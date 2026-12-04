@@ -84,6 +84,19 @@ final class NativeRegionPacks {
         try{for(Entry e:updates()){if(!wifi())break;try{install(e,progress);done++;}catch(Exception oneFailed){}}}catch(Exception none){}
         return done;
     }
+    /** Install at most one reviewed catalog area covering the whole request. Never join separate graphs.
+     * Called off the UI thread before initial routing, or while idle after a fresh location. */
+    void prepareCoverage(GeoMath.Point from,GeoMath.Point to,LocalRoutingPack.Progress progress)throws Exception{
+        try{candidates(from,to);return;}catch(IOException missing){}
+        if(!wifi())throw new IOException("Routing map missing · connect to unmetered Wi-Fi to download this area automatically");
+        MapCatalog.refresh(app,false);
+        Entry selected=null;
+        for(Entry e:covering(from))if(to==null||e.covers(to)){selected=e;break;}
+        if(selected==null)throw new IOException("No verified routing area is available for this journey yet. Display maps do not supply navigation data.");
+        progress.update("Preparing routing map · "+selected.id);
+        install(selected,progress);
+        candidates(from,to); // A downloaded manifest alone is not evidence the graph opens.
+    }
     private boolean wifi(){return new LocalRoutingPack(app).unmetered();}
     private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte x:bytes)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
     static JSONObject validateManifest(Entry e,byte[] raw)throws Exception{

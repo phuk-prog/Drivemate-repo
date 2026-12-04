@@ -4,7 +4,8 @@ import android.location.Location;
 /** Ordered navigation decisions without any dependence on views or Activity lifecycle. */
 final class NavigationGuidanceEngine {
     long offRouteSince,matchLostSince;
-    int offRouteFixes;
+    int offRouteFixes,lostMatchFixes;
+    long lastDepartureAt;
     /** Closest the car has been to the start of a route it is still joining. */
     double nearestStartDistance=Double.NaN;
     boolean confirmedSinceRouteInstall;
@@ -88,8 +89,12 @@ final class NavigationGuidanceEngine {
     }
     Departure assess(Facts f,Location fix,long now,long lastAttempt,long lastRequest,int failures,boolean routing){
         NavigationMatch.State matched=f.matched;
-        if(matched.confident||matched.reason==NavigationMatch.Reason.POOR_ACCURACY)matchLostSince=0;
-        else if(matchLostSince==0)matchLostSince=now;
+        if(lastDepartureAt>0&&(now<=lastDepartureAt||now-lastDepartureAt>5000)){
+            offRouteSince=matchLostSince=0;offRouteFixes=lostMatchFixes=0;
+        }
+        lastDepartureAt=now;
+        if(matched.confident||matched.reason==NavigationMatch.Reason.POOR_ACCURACY){matchLostSince=0;lostMatchFixes=0;}
+        else {if(matchLostSince==0)matchLostSince=now;lostMatchFixes++;}
         boolean joining=RouteJoinPolicy.joining(confirmedSinceRouteInstall,f.accuracy,f.startDistance,matched.progress.offRouteMetres,matched.reason);
         if(RouteJoinPolicy.waitForAccess(joining,f.speed)){offRouteSince=0;offRouteFixes=0;return new Departure(joining,false,false,false);}
         if(joining&&Double.isFinite(f.startDistance)&&(!Double.isFinite(nearestStartDistance)||f.startDistance<nearestStartDistance))nearestStartDistance=f.startDistance;
@@ -97,10 +102,15 @@ final class NavigationGuidanceEngine {
         // wrong for where the car now is, even while the car is still near the route line.
         boolean leaving=ReroutePolicy.leavingJoin(joining,f.speed,f.startDistance,nearestStartDistance);
         boolean off=ReroutePolicy.offRoute(matched.progress.offRouteMetres,f.accuracy);
-        if(off||leaving||ReroutePolicy.lostMatch(matchLostSince,now,f.speed,f.accuracy,confirmedSinceRouteInstall)){
-            if(offRouteSince==0)offRouteSince=now;
-            offRouteFixes++;
-            boolean wrong=leaving||ReroutePolicy.wrongWay(f.roadBearing,fix.hasBearing()?fix.getBearing():Double.NaN,f.speed);
+        double travel=ReroutePolicy.planningBearing(fix.hasBearing(),fix.getBearing(),fix.hasBearingAccuracy(),
+                fix.hasBearingAccuracy()?fix.getBearingAccuracyDegrees():0f,f.speed,Double.NaN);
+        boolean wrong=f.accuracy>=0&&f.accuracy<=25&&ReroutePolicy.wrongWay(f.roadBearing,travel,f.speed);
+        boolean lost=ReroutePolicy.lostMatch(matchLostSince,now,f.speed,f.accuracy,confirmedSinceRouteInstall);
+        if(off||leaving||wrong||lost){
+            // A lost match already waited for four seconds: do not start a second three-second timer.
+            if(offRouteSince==0)offRouteSince=lost?matchLostSince:now;
+            offRouteFixes=lost?Math.max(offRouteFixes+1,lostMatchFixes):offRouteFixes+1;
+            wrong=wrong||leaving;
             if(ReroutePolicy.confirmed(offRouteSince,now,f.speed,wrong,offRouteFixes)&&ReroutePolicy.mayRequest(now,lastAttempt,lastRequest,failures)&&!routing){
                 offRouteSince=0;offRouteFixes=0;nearestStartDistance=Double.NaN;return new Departure(joining,true,!off,false);
             }
