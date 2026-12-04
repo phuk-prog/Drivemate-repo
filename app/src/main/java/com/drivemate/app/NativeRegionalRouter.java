@@ -9,7 +9,9 @@ import org.json.*;
 final class NativeRegionalRouter {
     static final String PROVIDER="DriveMate local preview";
     private final Context app;
-    NativeRegionalRouter(Context context){app=context.getApplicationContext();}
+    private final RoutePreferences preferences;
+    NativeRegionalRouter(Context context){this(context,new DriveSettingsRepository(context).routePreferences());}
+    NativeRegionalRouter(Context context,RoutePreferences preferences){app=context.getApplicationContext();this.preferences=preferences;}
     /** Counters for the diagnostics report: searches, failures, snap distances, alternatives. */
     static final RoutingStats STATS=new RoutingStats();
     TomTomApi.Route preview(GeoMath.Point from,GeoMath.Point to)throws Exception{return preview(from,to,Double.NaN);}
@@ -44,13 +46,14 @@ final class NativeRegionalRouter {
         Exception last=null;
         for(DmUnifiedRegion region:candidates){
             try{
-                DmTileEngine.Route path=region.engine.route(from,to,null,travelBearing,penalisedWays);
+                DmTileEngine.Route path=region.engine.route(from,to,null,travelBearing,penalisedWays,preferences);
                 for(GeoMath.Point p:path.points)if(!region.covers(p))throw new DmTileEngine.CoverageException("Route crosses unverified regional boundary");
                 STATS.recordSuccess(path.expansions,path.ms);
                 return convert(region,path,from,to);
-            }catch(DmTileEngine.CoverageException noPath){last=noPath;}
+            }catch(DmTileEngine.CoverageException | RoutePreferences.UnavailableException noPath){last=noPath;}
         }
-        throw new IOException("No connected route within verified installed regional coverage. No external fallback.",last);
+        if(last instanceof RoutePreferences.UnavailableException)throw last;
+        throw new IOException(preferences.any()?"No route satisfies the selected road avoidance within installed regional coverage.":"No connected route within verified installed regional coverage. No external fallback.",last);
     }
     /** Explicit reroute preview, reconstructed using the same verified graph and destination.
      * Never returns an old path as a successful replacement on missing coverage. */
@@ -73,8 +76,13 @@ final class NativeRegionalRouter {
         List<RouteIntelligence.LaneSection> lanes=NativeManeuvers.lanes(path.points,path.ways,tags,instructions,
                 NativeManeuvers.directions(path.points,path.ways,scene));
         List<RouteIntelligence.SpeedSection> limits=NativeManeuvers.limits(path.points,path.ways,tags);
+        double[] offsets=new double[path.points.size()],elapsed=new double[path.points.size()];
+        for(int i=0;i<offsets.length;i++){
+            if(i>0)offsets[i]=offsets[i-1]+GeoMath.distance(path.points.get(i-1),path.points.get(i));
+            elapsed[i]=path.elapsedSeconds.get(i);
+        }
         TomTomApi.Route route=new TomTomApi.Route(path.points,instructions,GeoMath.length(path.points),
-                Math.max(1,(int)Math.ceil(path.seconds)),0,lanes,limits,Collections.emptyList(),PROVIDER);
+                Math.max(1,(int)Math.ceil(path.seconds)),0,lanes,limits,Collections.emptyList(),PROVIDER,new RouteTiming(offsets,elapsed));
         route.geometrySourceSha=region.parentSource;route.geometryWays=path.ways;
         route.nativeScene=scene;
         return route;

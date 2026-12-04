@@ -8,6 +8,15 @@ final class DriveSettingsRepository {
     private final SharedPreferences prefs;
     DriveSettingsRepository(Context context){prefs=context.getApplicationContext().getSharedPreferences("drivemate_settings",Context.MODE_PRIVATE);}
     SharedPreferences preferences(){return prefs;}
+    RoutePreferences routePreferences(){
+        return new RoutePreferences(prefs.getBoolean(RoutePreferences.MOTORWAYS_KEY,false),
+                prefs.getBoolean(RoutePreferences.FERRIES_KEY,false),prefs.getBoolean(RoutePreferences.UNPAVED_KEY,false));
+    }
+    void setRoutePreferences(RoutePreferences options){
+        prefs.edit().putBoolean(RoutePreferences.MOTORWAYS_KEY,options.avoidMotorways)
+                .putBoolean(RoutePreferences.FERRIES_KEY,options.avoidFerries)
+                .putBoolean(RoutePreferences.UNPAVED_KEY,options.avoidUnpaved).apply();
+    }
     void rememberArea(double lat,double lon,long now){
         prefs.edit().putFloat("last_map_lat",(float)(Math.round(lat*100.0)/100.0))
                 .putFloat("last_map_lon",(float)(Math.round(lon*100.0)/100.0))

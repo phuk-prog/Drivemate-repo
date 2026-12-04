@@ -23,7 +23,7 @@ import java.io.FileOutputStream;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Accessibility audit of the main screen (quality-lab B11). Report-only until the baseline is known.
+ * Accessibility audit of the main screen (quality-lab B11). Action labels and touch targets are enforced; typography findings remain reported.
  * For every visible view: clickable without a spoken label (TalkBack says nothing), touch target under 48 dp,
  * text under 12 sp, and text cut off (ellipsized) at the current font scale. Run at font scale 1.0 and 2.0 by
  * tools/run_unified_zoom_test.sh. One "A11yAudit: RESULT {...}" line and files/a11y/audit-<scale>.json.
@@ -54,6 +54,8 @@ public class AccessibilityAuditTest {
             for (String k : new String[]{"unlabelled", "smallTargets", "smallText", "cutOff"})
                 for (int i = 0; i < r.getJSONArray(k).length(); i++) Log.i("A11yAudit", "ISSUE " + scale + " " + k + ": " + r.getJSONArray(k).getString(i));
             assertTrue("no views audited", r.getInt("viewsChecked") > 10);
+            assertTrue("Clickable views need spoken labels: "+r.getJSONArray("unlabelled"),r.getJSONArray("unlabelled").length()==0);
+            assertTrue("Clickable targets must be at least 48dp: "+r.getJSONArray("smallTargets"),r.getJSONArray("smallTargets").length()==0);
         } finally {
             ins.runOnMainSync(a::finish);
             SystemClock.sleep(800);
@@ -75,7 +77,7 @@ public class AccessibilityAuditTest {
             // A text field's hint ("Where to?") is what TalkBack reads when it is empty.
             if ((label == null || label.length() == 0) && v instanceof TextView) label = ((TextView) v).getHint();
             if (clickable && (label == null || label.toString().trim().isEmpty()) && !hasLabelledChild(v)) unlabelled.put(id);
-            if (clickable && (v.getWidth() < 48 * density - 1 || v.getHeight() < 48 * density - 1))
+            if (clickable && !AccessibilityPolicy.targetFits(v.getWidth()/density,v.getHeight()/density))
                 smallTargets.put(id + " " + Math.round(v.getWidth() / density) + "x" + Math.round(v.getHeight() / density) + "dp");
             if (v instanceof TextView && ((TextView) v).getText().length() > 0) {
                 TextView t = (TextView) v;

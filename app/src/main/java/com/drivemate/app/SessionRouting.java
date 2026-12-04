@@ -27,8 +27,10 @@ final class SessionRouting {
             if(cm!=null){Network n=cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);online=c!=null&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);}
         }catch(SecurityException ignored){}
         final String fallbackKey=key;final boolean connected=online;
-        TomTomApi.Route result=NativeFirst.choose(
-                ()->new NativeRegionalRouter(app).preview(start,end,bearing,prepareArea,progress),
+        RoutePreferences options=new DriveSettingsRepository(app).routePreferences();
+        // The optional provider is not passed avoidance options. Never use it for a restricted request.
+        TomTomApi.Route result=options.choose(
+                ()->new NativeRegionalRouter(app,options).preview(start,end,bearing,prepareArea,progress),
                 ()->OnlineFirst.route(fallbackKey,start,end,connected));
         if(result==null)throw new java.io.IOException("No local route. Download a routing area covering the journey, or enable the optional TomTom fallback.");
         result.prepareBridge();return result;
@@ -57,9 +59,8 @@ final class SessionRouting {
         }
         if(old==null)return new Decision(Kind.INSTALL,0);
         boolean different=RouteIntelligence.genuinelyDifferentIndexed(oldRoute.motionIndex,old.alongMetres,candidate.motionIndex);
-        double remaining=Math.max(0,oldRoute.lengthMetres-old.alongMetres);
-        int oldSeconds=(int)Math.round(oldRoute.timeSeconds*remaining/Math.max(1,oldRoute.lengthMetres));
-        boolean fresh=now-oldRoute.fetchedAtMs<=480000;
+        int oldSeconds=(int)Math.min(Integer.MAX_VALUE,oldRoute.remainingSeconds(old.alongMetres));
+        boolean fresh=oldRoute.trafficFresh(now)&&candidate.trafficFresh(now);
         int saving=fresh?RouteIntelligence.meaningfulSaving(oldSeconds,candidate.timeSeconds,different):0;
         double next=-1;
         for(double offset:oldRoute.instructionOffsets)if(offset>old.alongMetres){next=offset-old.alongMetres;break;}

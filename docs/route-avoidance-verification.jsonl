@@ -1,0 +1,2 @@
+{"event":"focused-check-failure","check":"check_native_base","cause":"Static contract expected pre-options constructor and direct NativeFirst call","resolution":"Track explicit options constructor and tested preference-aware fallback gate; existing ownership and consent assertions retained","status":"resolved-pending-recheck","no_progress_count":0}
+{"event":"focused-check-resolution","check":"check_native_base","status":"passed","evidence":"Native ownership, explicit options, preference-aware fallback and renderer checks pass","no_progress_count":0}

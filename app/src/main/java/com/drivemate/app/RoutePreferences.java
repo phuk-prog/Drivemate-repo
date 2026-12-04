@@ -1,32 +1,59 @@
 package com.drivemate.app;
 
-/**
- * Route preferences (avoid motorways, ferries, unpaved roads). Disabled: the
- * routing tiles carry no road class on their edges, so the engine cannot honour
- * them. Enabling this needs a Drivemate-map data change (road class per edge)
- * and a new pinned map hash. Until then {@link #availability} says so, and the
- * router must not pretend a preference was applied.
- */
+import java.io.IOException;
+import java.util.Locale;
+
+/** Hard exclusions of mapped road attributes, independent of Android and UI.
+ * Unknown surface is not proof of paving. These options exclude mapped attributes only.
+ * Missing road classification fails explicitly rather than silently ignoring a preference. */
 public final class RoutePreferences {
+    public static final String MOTORWAYS_KEY = "avoid_motorways";
+    public static final String FERRIES_KEY = "avoid_ferries";
+    public static final String UNPAVED_KEY = "avoid_unpaved";
     public final boolean avoidMotorways, avoidFerries, avoidUnpaved;
-
-    public RoutePreferences(boolean avoidMotorways, boolean avoidFerries, boolean avoidUnpaved) {
-        this.avoidMotorways = avoidMotorways;
-        this.avoidFerries = avoidFerries;
-        this.avoidUnpaved = avoidUnpaved;
+    public RoutePreferences(boolean motorways, boolean ferries, boolean unpaved) {
+        avoidMotorways=motorways; avoidFerries=ferries; avoidUnpaved=unpaved;
     }
-
-    public static final RoutePreferences NONE = new RoutePreferences(false, false, false);
-
-    /** Flip to true only when the routing tiles ship a per-edge road class. */
-    public static final boolean EDGE_CLASS_IN_TILES = false;
-
-    public boolean any() { return avoidMotorways || avoidFerries || avoidUnpaved; }
-
+    public static final RoutePreferences NONE = new RoutePreferences(false,false,false);
+    public boolean any(){return avoidMotorways||avoidFerries||avoidUnpaved;}
     public enum Availability { NOT_REQUESTED, APPLIED, UNAVAILABLE_NEEDS_MAP_UPDATE }
-
-    public Availability availability() {
-        if (!any()) return Availability.NOT_REQUESTED;
-        return EDGE_CLASS_IN_TILES ? Availability.APPLIED : Availability.UNAVAILABLE_NEEDS_MAP_UPDATE;
+    public Availability availability(boolean hasRoadTags){
+        return !any()?Availability.NOT_REQUESTED:hasRoadTags?Availability.APPLIED:Availability.UNAVAILABLE_NEEDS_MAP_UPDATE;
+    }
+    /** Without inspecting a map, support must never be assumed. */
+    public Availability availability(){return availability(false);}
+    public static final class UnavailableException extends IOException {
+        UnavailableException(){super("Route avoidance needs a regional map with road tags. No unrestricted route was substituted.");}
+    }
+    private static String clean(String s){return s==null?"":s.trim().toLowerCase(Locale.ROOT);}
+    public boolean allows(String highway,String route,String surface,String tracktype)throws UnavailableException{
+        if(!any())return true;
+        String h=clean(highway),r=clean(route),s=clean(surface),t=clean(tracktype);
+        if(h.isEmpty()&&!r.equals("ferry"))throw new UnavailableException();
+        if(avoidMotorways&&(h.equals("motorway")||h.equals("motorway_link")))return false;
+        if(avoidFerries&&r.equals("ferry"))return false;
+        if(avoidUnpaved&&(unpaved(s)||t.matches("grade[2-5]")))return false;
+        return true;
+    }
+    private static boolean unpaved(String surface){
+        // Mixed mapped surfaces must not become an accidental unrestricted edge.
+        for(String s:surface.split(";"))switch(s.trim()){
+            case "unpaved":case "gravel":case "fine_gravel":case "compacted":case "dirt":
+            case "earth":case "ground":case "grass":case "grass_paver":case "sand":
+            case "mud":case "pebblestone":case "woodchips":case "rock":case "rocks":case "clay":return true;
+            default:break;
+        }
+        return false;
+    }
+    /** Only an unrestricted request may use a fallback that does not accept these options. */
+    <T> T choose(NativeFirst.Work<T> local,NativeFirst.Work<T> unrestrictedFallback)throws Exception{
+        return any()?local.run():NativeFirst.choose(local,unrestrictedFallback);
+    }
+    public String summary(){
+        StringBuilder s=new StringBuilder();
+        if(avoidMotorways)s.append("motorways");
+        if(avoidFerries){if(s.length()>0)s.append(", ");s.append("ferries");}
+        if(avoidUnpaved){if(s.length()>0)s.append(", ");s.append("mapped unpaved roads");}
+        return s.length()==0?"None":s.toString();
     }
 }
