@@ -30,9 +30,9 @@ final class MapCatalog {
         String url(){return "https://github.com/phuk-prog/Drivemate-map/releases/download/"+tag+"/"+asset;}
     }
     static final class Snapshot {
-        final String generated,sourceTag,sourceSha;final Tiles tiles;final List<NativeRegionPacks.Entry> regions;
-        Snapshot(String generated,String sourceTag,String sourceSha,Tiles tiles,List<NativeRegionPacks.Entry> regions){
-            this.generated=generated;this.sourceTag=sourceTag;this.sourceSha=sourceSha;this.tiles=tiles;this.regions=regions;}
+        final String generated,sourceTag,sourceSha,sourceTimestamp;final Tiles tiles;final List<NativeRegionPacks.Entry> regions;
+        Snapshot(String generated,String sourceTag,String sourceSha,String sourceTimestamp,Tiles tiles,List<NativeRegionPacks.Entry> regions){
+            this.generated=generated;this.sourceTag=sourceTag;this.sourceSha=sourceSha;this.sourceTimestamp=sourceTimestamp;this.tiles=tiles;this.regions=regions;}
     }
 
     private static volatile Snapshot cached;
@@ -67,10 +67,12 @@ final class MapCatalog {
         for(int i=0;i<rows.length();i++){
             JSONObject r=rows.getJSONObject(i);
             if(r.optBoolean("roadValidated",true))throw new IOException("Region packs are candidate data");
-            NativeRegionPacks.Entry e=new NativeRegionPacks.Entry(r,sourceSha);
+            JSONObject enriched=new JSONObject(r.toString());
+            enriched.put("sourceTimestamp",src.optString("timestamp",""));
+            NativeRegionPacks.Entry e=new NativeRegionPacks.Entry(enriched,sourceSha);
             if(!ids.add(e.id))throw new IOException("Repeated region");regions.add(e);
         }
-        return new Snapshot(j.optString("generated"),sourceTag,sourceSha,tiles,Collections.unmodifiableList(regions));
+        return new Snapshot(j.optString("generated"),sourceTag,sourceSha,src.optString("timestamp",""),tiles,Collections.unmodifiableList(regions));
     }
 
     private static File dir(Context c){return new File(c.getApplicationContext().getFilesDir(),"map-catalog");}
@@ -85,6 +87,10 @@ final class MapCatalog {
     }
     private static Snapshot readStored(Context context){
         try{
+            VerifiedCatalogStore.Pair pair=VerifiedCatalogStore.read(dir(context));
+            if(verify(pair.catalog,new String(pair.signature,StandardCharsets.US_ASCII),PUBLIC_KEY))return parse(pair.catalog);
+        }catch(Exception invalid){} // Legacy verified pairs remain a migration/recovery source.
+        try{
             File d=dir(context);byte[] raw=read(new FileInputStream(new File(d,"catalog.json")),MAX_BYTES);
             String sig=new String(read(new FileInputStream(new File(d,"catalog.json.sig")),4096),StandardCharsets.US_ASCII);
             return verify(raw,sig,PUBLIC_KEY)?parse(raw):null;
@@ -95,19 +101,24 @@ final class MapCatalog {
      *  new one verifies. Returns the catalog in use afterwards. Call off the main thread. */
     interface Fetcher { byte[] get(String address,int max)throws IOException; }
     static Snapshot refresh(Context context,boolean force){return refresh(context,force,MapCatalog::fetch);}
-    static Snapshot refresh(Context context,boolean force,Fetcher fetcher){
+    static synchronized Snapshot refresh(Context context,boolean force,Fetcher fetcher){
+        current(context);
         File d=dir(context);File stamp=new File(d,"checked");
-        if(!force&&stamp.isFile()&&System.currentTimeMillis()-stamp.lastModified()<REFRESH_MS)return current(context);
+        if(!force&&current(context)!=null&&!MapFreshness.due(stamp.isFile()?stamp.lastModified():0,System.currentTimeMillis(),REFRESH_MS))return current(context);
+        long attempt=System.currentTimeMillis();
+        context.getSharedPreferences("map_freshness",Context.MODE_PRIVATE).edit().putLong("last_attempt",attempt).putBoolean("last_ok",false).putString("state","checking").apply();
         try{
             byte[] raw=fetcher.get(URL_BASE+"catalog.json",MAX_BYTES),sig=fetcher.get(URL_BASE+"catalog.json.sig",4096);
             if(!verify(raw,new String(sig,StandardCharsets.US_ASCII),PUBLIC_KEY))throw new IOException("Map catalog signature invalid");
             Snapshot s=parse(raw);
             if(!d.isDirectory()&&!d.mkdirs())throw new IOException("Catalog storage unavailable");
-            write(new File(d,"catalog.json.sig"),sig);write(new File(d,"catalog.json"),raw);
+            VerifiedCatalogStore.write(d,raw,sig);
             synchronized(MapCatalog.class){cached=s;loaded=true;}
-            write(stamp,new byte[0]);
+            try{write(stamp,new byte[0]);}catch(IOException ignored){} // Persisted verified pair is still usable.
+            context.getSharedPreferences("map_freshness",Context.MODE_PRIVATE).edit().putLong("last_success",System.currentTimeMillis()).putBoolean("last_ok",true).putString("state","success").apply();
             return s;
         }catch(Exception e){
+            context.getSharedPreferences("map_freshness",Context.MODE_PRIVATE).edit().putString("state","failed").apply();
             // A failed fetch must not suppress recovery for twelve hours. Keep the last verified catalog.
             return current(context);
         }

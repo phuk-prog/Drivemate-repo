@@ -1714,7 +1714,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 "Music controls · " + (MusicControl.accessGranted(this) ? "On" : "Off · allow notification access"),
                 "Map debug overlay · " + (mapDebug ? "On" : "Off"),
                 "Auto-zoom · " + NavigationCamera.autoZoomName(autoZoom),
-                "Avoid roads · " + settingsRepository.routePreferences().summary()
+                "Avoid roads · " + settingsRepository.routePreferences().summary(),
+                "Map freshness and updates"
         };
     }
 
@@ -1861,6 +1862,7 @@ public final class MainActivity extends Activity implements LocationListener {
                             lastCameraUpdate = 0;
                             break;
                         case 39: showRouteAvoidance(); break;
+                        case 40: showMapFreshness(); break;
                         default: break;
         }
     }
@@ -1958,6 +1960,45 @@ public final class MainActivity extends Activity implements LocationListener {
     private String ownSearchEndpoint(){return "";}
     private boolean localRouting(){return true;}
     private boolean ownRouting(){return true;}
+    private boolean checkingMapFreshness;
+    private void showMapFreshness(){
+        MapCatalog.Snapshot catalog=MapCatalog.current(this);
+        DriveTileServer.Release activeMap=DriveTileServer.release(this);
+        SharedPreferences checks=getSharedPreferences("map_freshness",MODE_PRIVATE);
+        StringBuilder info=new StringBuilder("Active display release: ").append(activeMap.tag);
+        String activeDate=catalog!=null&&activeMap.sha.equals(catalog.tiles.sha)?catalog.sourceTimestamp:"";
+        info.append("\nActive display source date: ").append(MapFreshness.date(activeDate));
+        info.append("\nLast update attempt: ").append(MapFreshness.date(checks.getLong("last_attempt",0)));
+        info.append("\nLast successful check: ").append(MapFreshness.date(checks.getLong("last_success",0)));
+        if("failed".equals(checks.getString("state","")))info.append("\nLast check failed · keeping the last verified catalog and maps");
+        if("checking".equals(checks.getString("state","")))info.append("\nUpdate check in progress or interrupted · existing maps retained");
+        if(route!=null)info.append("\nActive routing source date: ").append(MapFreshness.date(catalog!=null&&catalog.sourceSha.equals(route.geometrySourceSha)?catalog.sourceTimestamp:""));
+        if(catalog!=null){
+            info.append("\nCatalog published: ").append(MapFreshness.date(catalog.generated));
+            info.append("\nAvailable source date: ").append(MapFreshness.date(catalog.sourceTimestamp));
+            info.append("\nAvailable display release: ").append(catalog.tiles.tag);
+            info.append("\n").append(MapFreshness.displayStatus(activeMap.tag,catalog.tiles.tag,DriveTileServer.newest(this).offline(this)));
+        }else info.append("\nNo verified update catalog · using built-in or installed maps");
+        try{
+            NativeRegionPacks packs=new NativeRegionPacks(this);
+            for(NativeRegionPacks.Entry have:packs.installedEntries()){
+                String sourceDate=have.json.optString("sourceTimestamp","");
+                if(sourceDate.isEmpty()&&catalog!=null&&have.source.equals(catalog.sourceSha))sourceDate=catalog.sourceTimestamp;
+                info.append("\n\nInstalled routing area: ").append(have.id).append("\nRelease: ").append(have.tag)
+                    .append("\nSource date: ").append(MapFreshness.date(sourceDate));
+            }
+            info.append("\nRouting updates available: ").append(packs.updates().size());
+        }catch(Exception missing){info.append("\nRouting update availability unknown");}
+        info.append("\n\nDates are UTC. Unknown means the source date was not supplied. Download date is not data age. Checking downloads only the signed catalog; installed maps remain active until verified updates are installed.");
+        new AlertDialog.Builder(this).setTitle("Map freshness and updates").setMessage(info.toString())
+            .setPositiveButton(checkingMapFreshness?"Checking…":"Check for updates",(dialog,which)->{
+                if(checkingMapFreshness)return;
+                checkingMapFreshness=true;
+                packWorker.execute(()->{MapCatalog.refresh(getApplicationContext(),true);runOnUiThread(()->{
+                    checkingMapFreshness=false;if(!isFinishing()&&!isDestroyed())showMapFreshness();
+                });});
+            }).setNegativeButton("Close",null).show();
+    }
     private void showOfflineRouting(){
         if(active||route!=null||routing||downloadingLocalPack){showError("End navigation and wait for current downloads first.");return;}
         NativeRegionPacks packs=new NativeRegionPacks(this);

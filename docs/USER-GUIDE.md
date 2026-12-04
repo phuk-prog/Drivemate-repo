@@ -16,6 +16,12 @@ While parked, allow precise location and search for a place, postcode or saved d
 
 Open **Settings → Offline maps** to inspect/download the relevant areas. An installed routing area must cover both endpoints and the route between them. Downloads may require unmetered Wi-Fi and sufficient storage. If no suitable regional graph exists, internet access alone does not guarantee a route. Offline search uses available names/addresses and may miss a place that exists. File checksums verify integrity, not road legality, completeness or physical-road acceptance.
 
+## Check map freshness
+
+Open **Settings → Offline maps → Map freshness and updates**. This shows the active display release, available release, source data date when supplied, catalog publication date, last attempted/successful check and installed routing areas. Dates use UTC. **Unknown** means the date was not supplied; a recent download or publication does not prove the underlying roads are recent.
+
+**Check for updates** fetches the signed catalog only. A failed check keeps the last verified catalog and existing maps. Download display/routing updates through the existing offline map controls; a newly downloaded display release becomes active after restart. This screen does not establish road accuracy or physical driving approval.
+
 ## Avoid selected roads
 
 Before planning, open **Settings → Routes and traffic → Avoid roads**. Select **Motorways and motorway links**, **Ferries**, or **Mapped unpaved roads**, then **Save**. Cancel discards the choices. Clear a current preview or end navigation before changing them.

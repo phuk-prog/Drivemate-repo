@@ -7,7 +7,9 @@ These are expert estimates of maturity, not measured test-pass rates, reliabilit
 | Route avoidance | 15% | 65% | +50 points | Local implementation and focused graph/policy tests; Android/device validation pending |
 | ETA and traffic awareness | 40% | 60% | +20 points | Segment timing, traffic freshness/source disclosure and focused tests; no new live feed or road calibration |
 | Documentation and user expectations | 45% | 75% | +30 points | In-app help, current-source guide and actionable messages; device presentation and private-release README sync pending |
-
 | Accessibility and large text | 50% | 70% | +20 points | Larger targets, reflow and labels; sizing-policy tests pass; actual device audit and Android build pending |
+| Map freshness/publication | 50% | 70% | +20 points | Source dates/status, atomic catalog pair, verified local shard resume and focused tests; full publication and Android/device proof pending |
 
-Next lowest: map freshness/publication — 50%. Other baseline scores remain unchanged. See ROUTE-AVOIDANCE.md, ETA-TRAFFIC-VERIFICATION.md and DOCUMENTATION-VERIFICATION.md for scope and evidence.
+Next lowest included categories: routing coverage, voice input and code maintainability — 55% each. Other baseline scores remain unchanged. See ROUTE-AVOIDANCE.md, ETA-TRAFFIC-VERIFICATION.md and DOCUMENTATION-VERIFICATION.md for scope and evidence.
+
+Map freshness evidence: MAP-FRESHNESS-VERIFICATION.md. New work is collected on development integration branches; main/release verification is deferred until requested.
