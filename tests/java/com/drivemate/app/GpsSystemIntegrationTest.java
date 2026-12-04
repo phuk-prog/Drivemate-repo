@@ -33,6 +33,13 @@ public final class GpsSystemIntegrationTest {
         NavigationMatch.State after=position.match(route,rollback,5);
         check(after.reason!=NavigationMatch.Reason.DUPLICATE);
         SystemClock.now+=20_000_000_000L;check(!LocationTime.fresh(first,10000));
+        NavigationMatch.State parallel=new NavigationMatch(Arrays.asList(new GeoMath.Point(53,0),new GeoMath.Point(53.0005,0),new GeoMath.Point(53.0005,.00005),new GeoMath.Point(53,.00005))).match(new GeoMath.Point(53.00025,.000025),5,0,Double.NaN,1000);
+        check(!parallel.confident&&parallel.reason==NavigationMatch.Reason.AMBIGUOUS);
+        List<GeoMath.Point> tunnelPath=new ArrayList<>();for(int i=0;i<=50;i++)tunnelPath.add(new GeoMath.Point(53+i*.0009,-2));
+        RouteDeadReckoner bridge=new RouteDeadReckoner();bridge.setRoute(tunnelPath);bridge.setTunnelSpans(Collections.singletonList(new double[]{150,900}));
+        bridge.onFix(GeoMath.pointAtDistance(tunnelPath,200),5,1000,20,0);
+        RouteDeadReckoner.Estimate estimate=bridge.estimate(34000);check(estimate!=null&&estimate.estimated&&estimate.inTunnel);
+        check(bridge.estimate(1000+LocationThresholds.TUNNEL_BRIDGE_MAX_MS+1)==null);
         System.out.println("PASS "+checks+" GPS production integration assertions with host platform adapters");
     }
 }

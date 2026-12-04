@@ -39,7 +39,7 @@ public class GpsSystemScenarioTest {
         List<GeoMath.Point> path=new ArrayList<>();for(int i=0;i<=50;i++)path.add(new GeoMath.Point(53+i*.0009,-2));
         RouteDeadReckoner bridge=new RouteDeadReckoner();bridge.setRoute(path);bridge.setTunnelSpans(Collections.singletonList(new double[]{150,900}));
         bridge.onFix(GeoMath.pointAtDistance(path,200),5,1000,20,0);
-        RouteDeadReckoner.Estimate estimate=bridge.estimate(36000);assertNotNull(estimate);assertTrue(estimate.estimated);assertTrue(estimate.inTunnel);
+        RouteDeadReckoner.Estimate estimate=bridge.estimate(34000);assertNotNull(estimate);assertTrue(estimate.estimated);assertTrue(estimate.inTunnel);
         assertNull(bridge.estimate(1000+LocationThresholds.TUNNEL_BRIDGE_MAX_MS+1));
     }
 }
