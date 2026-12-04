@@ -38,11 +38,13 @@ final class PackSearch {
         double latRad = Math.toRadians(near.lat);
         int cy = (int) Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
         List<Hit> hits = new ArrayList<>();
-        int done = -1;
+        int done = -1, scanned=0;
+        long deadline=System.nanoTime()+2_000_000_000L;
         for (int radius : radiusTiles) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dy = -radius; dy <= radius; dy++) {
                     if (Math.max(Math.abs(dx), Math.abs(dy)) <= done) continue; // already scanned in a smaller ring
+                    if(Thread.currentThread().isInterrupted()||++scanned>128||System.nanoTime()>deadline)return rank(hits);
                     int x = cx + dx, y = cy + dy;
                     if (x < 0 || y < 0 || x >= (int) n || y >= (int) n) continue;
                     byte[] data;
@@ -175,6 +177,7 @@ final class PackSearch {
             double lat = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * ny))));
             GeoMath.Point p = new GeoMath.Point(lat, lon);
             out.add(new Hit(label, describe(name, t), p, score, GeoMath.distance(near, p)));
+            if(out.size()>=256)return;
         }
     }
 

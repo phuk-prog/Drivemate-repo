@@ -17,11 +17,17 @@ final class NavigationSessionRuntime {
     /** What an attached screen is told by the engine; always called on the main thread. */
     interface Screen {
         void engineResult(NavigationFixProcessor.Result result);
+        void engineRouting(boolean calculating,String message);
         void engineRoute(TomTomApi.Route route);
         void engineOffer(TomTomApi.Route route, GeoMath.Point start, int savingSeconds, boolean faster);
     }
     private volatile Screen screen;
-    synchronized void attachScreen(Screen s){screen=s;}
+    private volatile boolean routingActive;
+    private volatile String routingMessage="";
+    synchronized void attachScreen(Screen s){
+        screen=s;
+        main.post(()->{if(screen==s&&routingActive)s.engineRouting(true,routingMessage);});
+    }
     synchronized void detachScreen(Screen s){if(screen==s)screen=null;}
     boolean screenAttached(){return screen!=null;}
     /** A fix that reached the screen directly (tests): handed to the engine too; it ignores ones already seen. */
@@ -38,6 +44,11 @@ final class NavigationSessionRuntime {
     private void toScreen(DetachedNavigation owner,java.util.function.Consumer<Screen> call){
         Screen s=screen;if(s==null||!ownsDetached(owner))return;
         main.post(()->{if(screen==s&&ownsDetached(owner))call.accept(s);});
+    }
+    void publishRouting(DetachedNavigation owner,boolean calculating,String message){
+        if(!ownsDetached(owner))return;
+        routingActive=calculating;routingMessage=message;
+        toScreen(owner,s->s.engineRouting(calculating,message));
     }
     void publishResult(DetachedNavigation owner,NavigationFixProcessor.Result result){toScreen(owner,s->s.engineResult(result));}
     void publishRoute(DetachedNavigation owner,TomTomApi.Route route){toScreen(owner,s->s.engineRoute(route));}
@@ -125,5 +136,5 @@ final class NavigationSessionRuntime {
     boolean driving(){return driving;}
     TomTomApi.Route route(){return route;}
     TomTomApi.Destination destination(){return destination;}
-    synchronized void end(){driving=false;route=null;destination=null;removeDetached();restartRouting();}
+    synchronized void end(){routingActive=false;driving=false;route=null;destination=null;removeDetached();restartRouting();}
 }

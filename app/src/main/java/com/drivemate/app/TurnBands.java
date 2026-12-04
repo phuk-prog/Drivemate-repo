@@ -40,6 +40,9 @@ public final class TurnBands {
         return null;
     }
 
+    static Band turn(boolean left) {
+        return new Band(left?"TURN_LEFT":"TURN_RIGHT",left?"Turn left":"Turn right");
+    }
     private static Band sharp(boolean left) {
         return new Band(left ? "SHARP_LEFT" : "SHARP_RIGHT", left ? "Turn sharp left" : "Turn sharp right");
     }

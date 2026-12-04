@@ -12,9 +12,16 @@ public class LaneDisplayPolicyTest {
         return new RouteIntelligence.LaneSection(0, 100, Arrays.asList(l));
     }
 
-    @Test public void twoLanesAreOneLineOfText() {
-        assertFalse(LaneDisplayPolicy.showLaneRow(lanes(2)));
-        assertTrue(LaneDisplayPolicy.showPromptText(lanes(2), "Use the left lane"));
+    @Test public void twoVerifiedLanesHaveOneRowWithoutDuplicatePrompt() {
+        assertTrue(LaneDisplayPolicy.showLaneRow(lanes(2)));
+        assertFalse(LaneDisplayPolicy.showPromptText(lanes(2), "Use the left lane"));
+    }
+
+    @Test public void unverifiedLaneChoicesDoNotGetARow() {
+        RouteIntelligence.LaneSection noRecommendation = new RouteIntelligence.LaneSection(0, 100, Arrays.asList(
+                new RouteIntelligence.Lane("LEFT", false), new RouteIntelligence.Lane("STRAIGHT", false)));
+        assertFalse(LaneDisplayPolicy.showLaneRow(noRecommendation));
+        assertFalse(LaneDisplayPolicy.showLaneRow(lanes(1)));
     }
 
     @Test public void threeOrMoreLanesAreTheRowAlone() {

@@ -24,12 +24,12 @@ public class NativeManeuversRoundaboutTest {
         return NativeManeuvers.steps(pts, Arrays.asList(4246266L, 566783175L, 4953964L, 4953963L), tags, new int[]{0, 2, 2, 1, 0}, details);
     }
 
-    @Test public void immediateFirstExitSaysKeepLeftAndCarriesNoRoundaboutRef() throws Exception {
+    @Test public void immediateFirstExitNamesTheExitWithoutInventingLaneOrRoadRef() throws Exception {
         TomTomApi.Instruction enter = roscoes().get(0);
         assertEquals("ROUNDABOUT", enter.maneuver);
         assertEquals(1, enter.exitNumber);
         assertEquals("Carrs Road", enter.street);
-        assertTrue(enter.message, enter.message.contains("keep left") && enter.message.contains("straight away"));
+        assertEquals("At the roundabout, take the 1st exit onto Carrs Road", enter.message);
         // Carrs Road has no road number: the roundabout's A560 must not be shown with it.
         assertEquals("", enter.roadNumbers);
     }

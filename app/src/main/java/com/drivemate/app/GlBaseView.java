@@ -1667,6 +1667,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
         // ----- on top of the map: turn arrow, signs, lane board, hazards, incidents, pin, markers, car
 
         private final float[] pt = new float[2];
+        private final java.util.ArrayList<float[]> roadsideBoxes=new java.util.ArrayList<>();
 
         private boolean project(NativeMapProjection.Camera c, GeoMath.Point p) {
             if (p == null) return false;
@@ -1685,11 +1686,13 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
             final double progress = o == null ? 0 : Double.isFinite(carAlong) ? Math.max(o.progress, carAlong) : o.progress;
             final double detailZoom=MapLayers.visualZoom(f.zoom,d);
             markerScreen(c,car,labelCar);
+            markerScreen(c,route!=null&&o!=null&&Double.isFinite(o.turn)?route.at(o.turn):null,labelTurn);
+            roadsideBoxes.clear();
             if (o != null && route != null && route.length > 0 && MapLayers.mapTurnArrows(detailZoom)) {
                 boolean merged = Double.isFinite(o.secondTurn) && Double.isFinite(o.turn) && o.secondTurn > o.turn
                         && o.secondTurn - o.turn <= NativeMapView.TURN_ARROW_MERGE_METRES;
                 routeDirectionArrows(c,route,progress,o.turn,o.secondTurn,d);
-                turnArrow(c, route, progress, o.turn, merged ? o.secondTurn - o.turn + NativeMapView.TURN_ARROW_AFTER_METRES : NativeMapView.TURN_ARROW_AFTER_METRES, d);
+                turnArrow(c, route, progress, o.turn, NativeMapView.TURN_ARROW_AFTER_METRES, d);
                 if (!merged) smallArrow(c, route, progress, o.secondTurn, d);
             }
             final double[] limits = new double[o == null || o.speeds == null ? 0 : o.speeds.size()];
@@ -1718,6 +1721,12 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
                     for (int[] row : o.roadside) {
                         if (f.zoom < 14.5 && row[2] != 4 && row[2] != 1) continue;
                         if (!project(c, new GeoMath.Point(row[0] / 1e7, row[1] / 1e7)) || !onScreen(0)) continue;
+                        if(!MapLayers.markerClear(pt[0],pt[1],labelCar[0],labelCar[1],d)
+                                || !MapLayers.markerClear(pt[0],pt[1],labelTurn[0],labelTurn[1],d))continue;
+                        boolean overlaps=false;
+                        for(float[] box:roadsideBoxes)if(Math.hypot(pt[0]-box[0],pt[1]-box[1])<34*d){overlaps=true;break;}
+                        if(overlaps)continue;
+                        roadsideBoxes.add(new float[]{pt[0],pt[1]});
                         final int kind = row[2];
                         quad(region("road2|" + kind, () -> OverlaySprites.roadside(kind, d)), pt[0], pt[1], 0, 1);
                     }

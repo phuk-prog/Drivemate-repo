@@ -45,7 +45,7 @@ final class JunctionFraming {
             double dy=r/111000,dx=r/(111000*Math.max(.1,Math.cos(Math.toRadians(lat))));
             south=Math.min(south,lat-dy);north=Math.max(north,lat+dy);west=Math.min(west,lon-dx);east=Math.max(east,lon+dx);
             margin=10;
-        }else margin=75;
+        }else margin=20;
         double dy=margin/111000,dx=margin/(111000*Math.max(.1,Math.cos(Math.toRadians((south+north)/2))));
         return Collections.unmodifiableList(Arrays.asList(new GeoMath.Point(south-dy,west-dx),new GeoMath.Point(south-dy,east+dx),new GeoMath.Point(north+dy,west-dx),new GeoMath.Point(north+dy,east+dx)));
     }

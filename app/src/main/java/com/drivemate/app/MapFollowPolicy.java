@@ -7,6 +7,9 @@ package com.drivemate.app;
 public final class MapFollowPolicy {
     private MapFollowPolicy() { }
 
+    static boolean deliberateDrag(double displacement,double touchSlop){
+        return Double.isFinite(displacement)&&Double.isFinite(touchSlop)&&touchSlop>=0&&displacement>touchSlop;
+    }
     public static boolean shouldMove(long lastUpdateMillis, long nowMillis,
                                      double metresMoved, float speedMetresPerSecond,
                                      double zoomDifference, double headingDifference) {

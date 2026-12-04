@@ -29,6 +29,17 @@ public final class ArrivalPolicy {
         return null;
     }
 
+    static boolean destinationStep(String maneuver){
+        return maneuver!=null&&(maneuver.equals("DESTINATION")||maneuver.startsWith("ARRIVE"));
+    }
+    static boolean turnsRemain(java.util.List<TomTomApi.Instruction> steps,int index,double along){
+        if(steps==null||!Double.isFinite(along))return true;
+        for(int i=Math.max(0,index);i<steps.size();i++){
+            TomTomApi.Instruction step=steps.get(i);
+            if(step.routeOffsetMetres>along+8&&!destinationStep(step.maneuver))return true;
+        }
+        return false;
+    }
     public void reset() { consecutive = 0; lastFixAt = -1; }
     /** Copy only the confirmation state; speculative work cannot alter the live policy. */
     ArrivalPolicy fork(){ArrivalPolicy copy=new ArrivalPolicy();copy.consecutive=consecutive;copy.lastFixAt=lastFixAt;return copy;}

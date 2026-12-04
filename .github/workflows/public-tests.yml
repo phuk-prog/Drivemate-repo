@@ -2,7 +2,7 @@ name: DriveMate public tests
 on:
   pull_request:
   push:
-    branches: [main, dot/public-tests-separate-signing]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

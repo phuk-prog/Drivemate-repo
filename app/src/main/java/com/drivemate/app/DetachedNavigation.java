@@ -152,15 +152,27 @@ final class DetachedNavigation implements LocationHub.Sink {
         if(next+1>=route.instructions.size())return "";
         TomTomApi.Instruction step=route.instructions.get(next),after=route.instructions.get(next+1);
         double gap=Math.max(0,after.routeOffsetMetres-step.routeOffsetMetres);
-        if(!IntelligentGuidance.closeFollowing(gap,speed))return "";
+        if(!IntelligentGuidance.closeFollowing(gap,speed)
+                || JunctionIntelligence.roundabout(JunctionIntelligence.classify(step.maneuver,step.junctionType))
+                && "ROUNDABOUT_EXIT".equals(after.maneuver))return "";
         String glyph=JunctionIntelligence.glyph(after,JunctionIntelligence.classify(after.maneuver,after.junctionType));
         int exit="↻".equals(glyph)?JunctionFraming.reportedExit(after.exitNumber):0;
         return IntelligentGuidance.direction(after,glyph,exit)+" in "+NavigationUnits.spokenDistance(gap,metric);
     }
     private void requestRoute(Location fix,boolean lostMatch){
         if(routing||!valid())return;
+        final boolean recovery=lostMatch||!confirmed;
         routing=true;lastAttempt=lastRequest=SystemClock.elapsedRealtime();final int ticket=++routeRequest;
-        worker.postDelayed(()->{if(valid()&&routing&&routeRequest==ticket){routeRequest++;routing=false;failures++;runtime.restartDetachedRouting(this);}},90000);
+        if(recovery){
+            say("Recalculating route.",VoiceQueue.STATUS);
+            runtime.publishRouting(this,true,"Finding a route from your current position");
+        }
+        worker.postDelayed(()->{
+            if(valid()&&routing&&routeRequest==ticket){
+                routeRequest++;routing=false;failures++;runtime.restartDetachedRouting(this);
+                if(recovery)recoveryFailed();
+            }
+        },recovery?ReroutePolicy.RECOVERY_TIMEOUT_MS:90000);
         TomTomApi.Route old=route;TomTomApi.Destination target=destination;
         double track=Double.isFinite(trackBearing)&&fix.getTime()-trackBearingAt<=10000?trackBearing:Double.NaN;
         double bearing=ReroutePolicy.planningBearing(fix.hasBearing(),fix.getBearing(),fix.hasBearingAccuracy(),fix.hasBearingAccuracy()?fix.getBearingAccuracyDegrees():0f,
@@ -170,12 +182,17 @@ final class DetachedNavigation implements LocationHub.Sink {
         if(!runtime.submitDetachedRoute(this,()->{
             try{
                 TomTomApi.Route candidate=SessionRouting.calculate(app,start,target.point,bearing);
-                worker.post(()->{if(routeRequest==ticket)install(old,candidate,start,lostMatch);});
-            }catch(Throwable error){worker.post(()->{if(routeRequest==ticket){routing=false;failures++;}});}
-        })){routing=false;failures++;}
+                worker.post(()->{if(routeRequest==ticket)install(old,candidate,start,lostMatch,recovery);});
+            }catch(Throwable error){worker.post(()->{if(valid()&&routeRequest==ticket){routing=false;failures++;if(recovery)recoveryFailed();}});}
+        })){routing=false;failures++;if(recovery)recoveryFailed();}
     }
-    private void install(TomTomApi.Route old,TomTomApi.Route candidate,GeoMath.Point start,boolean lostMatch){
+    private void recoveryFailed(){
+        runtime.publishRouting(this,false,"Route update unavailable · retrying · follow road signs");
+        say("Route update unavailable. Follow road signs while I retry.",VoiceQueue.STATUS);
+    }
+    private void install(TomTomApi.Route old,TomTomApi.Route candidate,GeoMath.Point start,boolean lostMatch,boolean recovery){
         routing=false;
+        if(recovery)runtime.publishRouting(this,false,"Checking updated route");
         if(!valid()||route!=old||last==null||NavigationStartPolicy.previewOnly(candidate.provider))return;
         Location fix=last;
         if(!NavigationStartPolicy.freshFix(fix.getLatitude(),fix.getLongitude(),fix.getTime(),System.currentTimeMillis(),fix.hasAccuracy()?fix.getAccuracy():101f))return;
@@ -196,6 +213,7 @@ final class DetachedNavigation implements LocationHub.Sink {
         if(!runtime.replaceDetachedRoute(this,old,candidate))return;
         route=candidate;processor=new NavigationFixProcessor(candidate,destination);movedRetries=0;spokenStraightAt=Double.NaN;
         runtime.speedChanges.reset();runtime.roadside.reset();runtime.speechState.reset();confirmed=false;failures=0;
+        runtime.publishRouting(this,false,"Route updated");
         runtime.publishRoute(this,candidate);
     }
     void close(){closed=true;pendingFix.set(null);worker.removeCallbacksAndMessages(null);thread.quitSafely();}

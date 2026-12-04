@@ -171,7 +171,7 @@ public final class NavigationCamera {
         }
         // A manoeuvre straight after the next one stays in view too, so the driver always sees what is coming.
         double followingAhead = ahead.followingOffsetMetres - progress;
-        if (autoZoom != AUTO_ZOOM_OFF && Double.isFinite(followingAhead) && junctionAhead <= cruise
+        if (autoZoom != AUTO_ZOOM_OFF && ahead.spanMetres==0 && Double.isFinite(followingAhead) && junctionAhead <= cruise
                 && followingAhead > junctionAhead && followingAhead - junctionAhead <= FOLLOWING_IN_VIEW_METRES)
             horizon = Math.max(horizon, Math.min(followingAhead + 40, 360));
         boolean detailApproach = junctionDetail && junctionAhead <= 420 && !ahead.immersive;

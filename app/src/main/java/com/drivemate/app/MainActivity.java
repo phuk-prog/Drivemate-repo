@@ -91,7 +91,11 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Route calculations, on their own thread (replaced if one takes far too long). */
     static final long ROUTE_SLOW_MS = 15_000L, ROUTE_TIMEOUT_MS = 90_000L;
     /** Live search suggestions run apart from routing so typing is never queued behind a route calculation. */
-    private final ExecutorService suggestWorker = DriveWorkers.latest("dm-suggest",DriveWorkers.NORMAL);
+    private final ExecutorService suggestWorker = DriveWorkers.serial("dm-search",DriveWorkers.NORMAL);
+    private java.util.concurrent.Future<?> searchTask;
+    private String submittedSearch="";
+    private boolean searchPending;
+    private boolean engineRerouting;
     private final ExecutorService packWorker = DriveWorkers.serial("dm-packs",DriveWorkers.BACKGROUND);
     private final ExecutorService incidentWorker=DriveWorkers.serial("dm-incidents",DriveWorkers.NORMAL);
     private long lastIncidentRequest;
@@ -243,7 +247,7 @@ public final class MainActivity extends Activity implements LocationListener {
         updateFollowButton();
         if (!mapGestureWasNotified) {
             mapGestureWasNotified = true;
-            Toast.makeText(this, "Map follow paused · tap the highlighted button, or it returns to the car once you drive",
+            Toast.makeText(this, "Map follow paused · tap to resume",
                     Toast.LENGTH_SHORT).show();
         }
     }
@@ -800,7 +804,8 @@ public final class MainActivity extends Activity implements LocationListener {
         destinationInput.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                     (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                searchDestination();
+                if (event == null || event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                    searchDestination();
                 return true;
             }
             return false;
@@ -2042,12 +2047,14 @@ public final class MainActivity extends Activity implements LocationListener {
         return found==null?new ArrayList<>():found;
     }
     private List<TomTomApi.Destination> localSearch(String query,GeoMath.Point near)throws Exception{
-        // Search the installed map areas and bundled regional address index.
-        List<TomTomApi.Destination> named=packSearch(query,near,new int[]{2,5,9});
+        // Addresses use the address index first, avoiding a large tile-name scan for every keystroke.
+        boolean addressLike=query.matches(".*[0-9].*");
+        List<TomTomApi.Destination> named=addressLike?new ArrayList<>():packSearch(query,near,new int[]{2,5,9});
         List<TomTomApi.Destination> addresses;
         try{addresses=new NativeRegionalRouter(this).search(query,near);}catch(Exception e){addresses=new ArrayList<>();if(named.isEmpty())throw e;}
         // Anything with a digit is more likely an address or postcode, so that index goes first.
-        boolean addressLike=query.matches(".*[0-9].*");
+        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Search cancelled");
+        if (addressLike && addresses.isEmpty()) named=packSearch(query,near,new int[]{2,5,9});
         List<TomTomApi.Destination> merged=new ArrayList<>(addressLike?addresses:named);
         for(TomTomApi.Destination d:(addressLike?named:addresses)){
             boolean duplicate=false;
@@ -2329,11 +2336,13 @@ public final class MainActivity extends Activity implements LocationListener {
         final String key = onlineKey();
         final String typed = raw.trim().toLowerCase(Locale.UK);
         final int seq = ++typeaheadSeq;
+        if (searchTask != null) searchTask.cancel(true);
+        if (searchPending) { searchPending=false; ++requestGeneration; }
         if (typed.length() < 3) return;
         final boolean online = !key.isEmpty() && hasNetwork();
         if (key.isEmpty() && !keyTipShown) { keyTipShown = true; setStatus("DriveMate searches offline. An optional TomTom fallback key can be added in Settings."); }
         final GeoMath.Point near = currentLocation == null ? null : gpsPoint(currentLocation);
-        typeaheadHandler.postDelayed(() -> suggestWorker.execute(() -> {
+        typeaheadHandler.postDelayed(() -> searchTask = suggestWorker.submit(() -> {
             List<TomTomApi.Destination> result = null;
             // Suggestions are a nicety: a failure here must never close the app.
             try {
@@ -3013,6 +3022,11 @@ public final class MainActivity extends Activity implements LocationListener {
             destinationInput.setError("Enter an address or postcode");
             return;
         }
+        if (searchPending && query.equals(submittedSearch)) return;
+        typeaheadHandler.removeCallbacksAndMessages(null);
+        ++typeaheadSeq;
+        if (searchTask != null) searchTask.cancel(true);
+        searchPending=true;submittedSearch=query;
         destinationInput.dismissDropDown();
         destinationInput.clearFocus();
         InputMethodManager keyboard = (InputMethodManager)
@@ -3023,12 +3037,13 @@ public final class MainActivity extends Activity implements LocationListener {
         setStatus("Finding " + query + "…");
         GeoMath.Point near = currentLocation == null ? null : gpsPoint(currentLocation);
         final int searchId = ++requestGeneration;
-        network.execute(() -> {
+        searchTask = suggestWorker.submit(() -> {
             try {
                 List<TomTomApi.Destination> found = providerSearch(query, near);
                 runOnUiThread(() -> {
-                    if (searchId != requestGeneration || isFinishing()) return;
-                    if (found.isEmpty()) {
+                    if (searchId != requestGeneration || isFinishing() || isDestroyed()) return;
+                    searchPending=false;
+                    if (found == null || found.isEmpty()) {
                         showError("No matching destinations. Try a fuller address."+(OnlineFirst.lastProblem.isEmpty()?"":" (Online search: "+OnlineFirst.lastProblem+")"));
                         return;
                     }
@@ -3044,7 +3059,10 @@ public final class MainActivity extends Activity implements LocationListener {
             } catch (Throwable error) {
                 android.util.Log.w("DriveMate", "search", error);
                 runOnUiThread(() -> {
-                    if (searchId == requestGeneration) showError("Search didn't work just now. Try again, or check the internet connection.");
+                    if (searchId == requestGeneration && !isFinishing() && !isDestroyed()) {
+                        searchPending=false;
+                        showError("Search didn't work just now. Try again, or check the internet connection.");
+                    }
                 });
             }
         });
@@ -3324,7 +3342,8 @@ public final class MainActivity extends Activity implements LocationListener {
         if (arrivalHintText == null || !(arrivalHintText.getTag() instanceof View))
             return;
         View panel = (View) arrivalHintText.getTag();
-        if (state == ArrivalPolicy.State.EN_ROUTE || destination == null) {
+        boolean turnsRemain=route==null||ArrivalPolicy.turnsRemain(route.instructions,lastGuidanceInstruction,stabilizedAlong);
+        if (state == ArrivalPolicy.State.EN_ROUTE || destination == null || turnsRemain) {
             panel.setVisibility(View.GONE);
             return;
         }
@@ -3336,7 +3355,7 @@ public final class MainActivity extends Activity implements LocationListener {
         // One calm line, as in Waze; access caveats live in the route summary, not here.
         String place = destination.title == null || destination.title.trim().isEmpty()
                 ? "your destination" : destination.title.trim();
-        String label = "Arriving at " + place + (side != null ? " · " + side.replace("Destination ", "") : "");
+        String label = (state==ArrivalPolicy.State.ARRIVED?"Arrived at ":"Destination ahead · ") + place + (side != null ? " · " + side.replace("Destination ", "") : "");
         arrivalHintText.setText(label);
         panel.setVisibility(View.VISIBLE);
         findParkingButton.setEnabled(true);
@@ -3834,6 +3853,11 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private final NavigationSessionRuntime.Screen engineScreen=new NavigationSessionRuntime.Screen(){
         @Override public void engineResult(NavigationFixProcessor.Result result){if(!isDestroyed())renderGuidance(result);}
+        @Override public void engineRouting(boolean calculating,String message){
+            if(isDestroyed())return;
+            engineRerouting=calculating;setStatus(message);
+            if(calculating)suspendPositionGuidance("RECALCULATING",message);
+        }
         @Override public void engineRoute(TomTomApi.Route calculated){
             if(isDestroyed()||!active||destination==null)return;
             installCalculatedRoute(calculated,false,true);
@@ -3884,7 +3908,8 @@ public final class MainActivity extends Activity implements LocationListener {
             if(matched.reason==NavigationMatch.Reason.OUTSIDE_WINDOW && accuracy<=35 && fix.hasSpeed() && fix.getSpeed()<1.5f && facts.startDistance<=100 && projected.offRouteMetres<=100) {
                 reason="Near route start · follow signs to the highlighted road";
             }
-            suspendPositionGuidance("POSITION UNCERTAIN · CHECK ROAD SIGNS",reason);
+            suspendPositionGuidance(engineRerouting?"RECALCULATING":"POSITION UNCERTAIN · CHECK ROAD SIGNS",
+                    engineRerouting?"Finding a route from your current position":reason);
             return;
         }
         boolean justConfirmed=!guidancePositionConfirmed;
@@ -4000,9 +4025,12 @@ public final class MainActivity extends Activity implements LocationListener {
                 ?(next+2<route.instructions.size()?route.instructions.get(next+2).routeOffsetMetres:Double.NaN)
                 :(exitStep!=null?exitStep.routeOffsetMetres:Double.NaN);
         if(previewJunction&&!currentJunctionPath.isEmpty())junctionFramePoints=JunctionIntelligence.context(currentJunctionPath,junctionKind);
-        if(previewJunction&&roundaboutExitKnown){
-            // The whole roundabout, entry to exit, with the untravelled side of the ring.
-            List<GeoMath.Point> whole=JunctionFraming.roundaboutContext(route.renderGeometry,step.routeOffsetMetres,exitStep.routeOffsetMetres);
+        int roundaboutEntry=RoundaboutPresentation.entry(route.instructions,next);
+        if(previewJunction&&roundaboutEntry>=0){
+            double entryOffset=route.instructionOffsets[roundaboutEntry],exitOffset=route.instructionOffsets[roundaboutEntry+1];
+            cameraSpanMetres=Math.max(0,exitOffset-Math.max(along,entryOffset));
+            cameraFollowingOffset=Double.NaN;
+            List<GeoMath.Point> whole=JunctionFraming.roundaboutContext(route.renderGeometry,entryOffset,exitOffset);
             if(!whole.isEmpty())junctionFramePoints=whole;
         }
         boolean showPath=previewJunction&&JunctionIntelligence.complex(junctionKind)
@@ -4293,6 +4321,8 @@ public final class MainActivity extends Activity implements LocationListener {
         smoothFollow = null;
         ++requestGeneration;
         routing = false;
+        engineRerouting=false;
+        searchPending=false;
         active = false;
         applyHighDetailPolicy();
         navigationRuntime.end();NavigationService.stop(this,navigationRuntime);
