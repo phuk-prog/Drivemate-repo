@@ -13,6 +13,11 @@ final class NativeRegionalRouter {
     /** Counters for the diagnostics report: searches, failures, snap distances, alternatives. */
     static final RoutingStats STATS=new RoutingStats();
     TomTomApi.Route preview(GeoMath.Point from,GeoMath.Point to)throws Exception{return preview(from,to,Double.NaN);}
+    TomTomApi.Route preview(GeoMath.Point from,GeoMath.Point to,double travelBearing,
+                            boolean prepareArea,LocalRoutingPack.Progress progress)throws Exception{
+        if(prepareArea)new NativeRegionPacks(app).prepareCoverage(from,to,progress);
+        return preview(from,to,travelBearing);
+    }
     /** @param travelBearing car heading so the route starts at a junction ahead of the car, or NaN when unknown */
     TomTomApi.Route preview(GeoMath.Point from,GeoMath.Point to,double travelBearing)throws Exception{
         STATS.recordRequest();

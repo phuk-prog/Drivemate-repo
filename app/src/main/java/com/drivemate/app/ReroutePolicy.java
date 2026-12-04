@@ -25,8 +25,8 @@ public final class ReroutePolicy {
 
     /** Whether one fix is clearly off the route. */
     public static boolean offRoute(double offRouteMetres, float accuracyMetres) {
-        return Float.isFinite(accuracyMetres) && accuracyMetres <= MAX_ACCURACY_METRES
-                && offRouteMetres > offRouteMetres(accuracyMetres);
+        return Float.isFinite(accuracyMetres) && accuracyMetres >= 0 && accuracyMetres <= MAX_ACCURACY_METRES
+                && Double.isFinite(offRouteMetres) && offRouteMetres > offRouteMetres(accuracyMetres);
     }
 
     /** Off route long enough to reroute: 3 s when moving (about three 1 Hz fixes), 8 s when slow or stopped. */
@@ -112,8 +112,8 @@ public final class ReroutePolicy {
                                          float bearingAccuracyDegrees, float speedMps, double trackBearing) {
         boolean moving = Float.isFinite(speedMps) && speedMps >= 2f;
         if (moving && hasBearing && Double.isFinite(bearing)
-                && (!hasBearingAccuracy || bearingAccuracyDegrees <= 60)) return bearing;
-        return Double.isFinite(trackBearing) ? trackBearing : Double.NaN;
+                && (!hasBearingAccuracy || Float.isFinite(bearingAccuracyDegrees) && bearingAccuracyDegrees >= 0 && bearingAccuracyDegrees <= 60)) return bearing;
+        return moving && Double.isFinite(trackBearing) ? trackBearing : Double.NaN;
     }
 
     public static boolean mayRequest(long nowMs, long lastAttemptMs, long lastRequestMs, int failures) {

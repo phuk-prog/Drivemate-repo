@@ -9,7 +9,8 @@ main=(src/"MainActivity.java").read_text()
 native=(src/"NativeRegionalRouter.java").read_text()
 routing=(src/"SessionRouting.java").read_text()
 assert "SessionRouting.calculate(" in main and "SessionRouting.calculate(" in (src/"DetachedNavigation.java").read_text()
-assert "new NativeRegionalRouter(app).preview(start,end,bearing)" in routing
+assert "new NativeRegionalRouter(app).preview(start,end,bearing,prepareArea,progress)" in routing
+assert "if(prepareArea)new NativeRegionPacks(app).prepareCoverage(from,to,progress);" in native
 assert "NativeFirst.choose(" in routing
 assert routing.index("()->new NativeRegionalRouter(app).preview(") < routing.index("()->OnlineFirst.route(")
 assert "NativeFirst.choose(()->localSearch(query,near)" in main

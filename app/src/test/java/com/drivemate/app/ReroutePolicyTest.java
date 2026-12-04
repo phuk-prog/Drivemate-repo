@@ -5,6 +5,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ReroutePolicyTest {
+    @Test public void stoppedCarDoesNotReuseOldTravelDirection() {
+        assertTrue(Double.isNaN(ReroutePolicy.planningBearing(false,0,false,0,0,180)));
+        assertEquals(180,ReroutePolicy.planningBearing(true,90,true,Float.NaN,10,180),0);
+        assertFalse(ReroutePolicy.offRoute(80,-1));
+        assertFalse(ReroutePolicy.offRoute(Double.POSITIVE_INFINITY,8));
+    }
+
     @Test public void fortyMetresOffWithGoodGpsCountsAsOffRoute() {
         assertTrue(ReroutePolicy.offRoute(45, 8));
         assertFalse(ReroutePolicy.offRoute(35, 8));

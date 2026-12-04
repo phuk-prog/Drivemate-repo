@@ -1965,6 +1965,25 @@ public final class MainActivity extends Activity implements LocationListener {
         }catch(Exception err){runOnUiThread(()->{downloadingLocalPack=false;if(!isFinishing())showError(err.getMessage()==null?"Download failed":err.getMessage());});}});
     }
 
+    private long lastRoutingAreaCheck;
+    /** A fresh idle fix bootstraps one routing area, never the multi-GB visual archive. */
+    private void maybePrepareRoutingArea(Location fix){
+        long now=SystemClock.elapsedRealtime();
+        if(active||route!=null||routing||downloadingLocalPack||isFinishing()
+                ||(lastRoutingAreaCheck!=0&&now-lastRoutingAreaCheck<300000)||!new LocalRoutingPack(this).unmetered()
+                ||!MapStartupPolicy.freshForRouting(fix.getLatitude(),fix.getLongitude(),fix.getTime(),System.currentTimeMillis(),fix.hasAccuracy()?fix.getAccuracy():101f))return;
+        lastRoutingAreaCheck=now;downloadingLocalPack=true;
+        final GeoMath.Point here=gpsPoint(fix);final Context app=getApplicationContext();
+        packWorker.execute(()->{
+            String result;
+            try{new NativeRegionPacks(app).prepareCoverage(here,null,message->runOnUiThread(()->{
+                if(!isFinishing()&&!active)setStatus(message);
+            }));result="Routing map ready · lane guidance where mapped";}
+            catch(Exception missing){result=missing.getMessage();}
+            final String status=result;
+            runOnUiThread(()->{downloadingLocalPack=false;if(!isFinishing()&&!active&&route==null&&!routing)setStatus(status);});
+        });
+    }
     private boolean packOfferChecked;
     /** Once per area: offer the map area around the first GPS fix, because local tiles are far faster than any network. */
     private void maybeOfferRegionPack(final GeoMath.Point here){
@@ -2735,6 +2754,7 @@ public final class MainActivity extends Activity implements LocationListener {
         currentLocation = fix;
         if(gpsRefreshRequested){gpsRefreshRequested=false;gpsHandler.removeCallbacks(gpsRefreshTimeout);resubscribeLocationForMode();}
         if (!placesWarmed) { placesWarmed = true; warmSavedPlaces(); offerUnfinishedTrip(); }
+        maybePrepareRoutingArea(fix);
         maybeOfferRegionPack(gpsPoint(fix));
         if (startWhenFix && !active && route != null) {
             startWhenFix = false;
@@ -3530,6 +3550,7 @@ public final class MainActivity extends Activity implements LocationListener {
             requestFreshLocation();setStatus("Waiting for a fresh GPS position; current route retained");
             return;
         }
+        if(downloadingLocalPack){setStatus("Preparing routing map · try the route again when ready");return;}
         routing = true;
         lastRouteRequest = SystemClock.elapsedRealtime();
         final int plannedGeneration = ++requestGeneration;
@@ -3570,7 +3591,9 @@ public final class MainActivity extends Activity implements LocationListener {
         final Context routeContext=getApplicationContext();
         navigationRuntime.routeExecutor().execute(() -> {
             try {
-                final TomTomApi.Route calculated=SessionRouting.calculate(routeContext,start,end,startBearing);
+                final TomTomApi.Route calculated=SessionRouting.calculate(routeContext,start,end,startBearing,firstRoute,message->runOnUiThread(()->{
+                    if(plannedGeneration==requestGeneration&&!isFinishing())setStatus(message);
+                }));
                 final Location assessedFix=currentLocation;final TomTomApi.Route assessedRoute=route;final boolean assessedActive=active;final int assessedMode=rerouteMode;
                 final long assessedAt=System.currentTimeMillis();
                 final SessionRouting.Decision preparedDecision=SessionRouting.assess(firstRoute,assessedActive,assessedRoute,calculated,start,assessedFix,lostRoute,assessedMode,assessedAt);
