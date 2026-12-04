@@ -125,4 +125,20 @@ public class DmTileEngineTest{
         return engine.assess(facts,fix,now,0,0,0,false);
     }
 
+    @Test public void failedCatalogFetchDoesNotBlockRecoveryForTwelveHours() throws Exception {
+        Context base=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File root=new File(base.getCacheDir(),"catalog-retry-"+System.nanoTime());assertTrue(root.mkdirs());
+        File folder=new File(root,"map-catalog");assertTrue(folder.mkdirs());
+        Context isolated=new android.content.ContextWrapper(base){
+            @Override public File getFilesDir(){return root;}
+            @Override public Context getApplicationContext(){return this;}
+        };
+        int[] requests={0};
+        MapCatalog.Fetcher unavailable=(url,max)->{requests[0]++;throw new IOException("Synthetic offline failure");};
+        MapCatalog.refresh(isolated,false,unavailable);
+        MapCatalog.refresh(isolated,false,unavailable);
+        assertEquals(2,requests[0]);assertFalse(new File(folder,"checked").exists());
+        assertTrue(folder.delete());assertTrue(root.delete());
+    }
+
 }

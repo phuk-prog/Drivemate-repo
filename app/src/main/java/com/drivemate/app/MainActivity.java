@@ -1966,13 +1966,15 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private long lastRoutingAreaCheck;
+    private boolean preparingRoutingArea,routeAfterAreaPreparation;
+    private int routeAfterAreaGeneration;
     /** A fresh idle fix bootstraps one routing area, never the multi-GB visual archive. */
     private void maybePrepareRoutingArea(Location fix){
         long now=SystemClock.elapsedRealtime();
         if(active||route!=null||routing||downloadingLocalPack||isFinishing()
                 ||(lastRoutingAreaCheck!=0&&now-lastRoutingAreaCheck<300000)||!new LocalRoutingPack(this).unmetered()
                 ||!MapStartupPolicy.freshForRouting(fix.getLatitude(),fix.getLongitude(),fix.getTime(),System.currentTimeMillis(),fix.hasAccuracy()?fix.getAccuracy():101f))return;
-        lastRoutingAreaCheck=now;downloadingLocalPack=true;
+        lastRoutingAreaCheck=now;downloadingLocalPack=true;preparingRoutingArea=true;
         final GeoMath.Point here=gpsPoint(fix);final Context app=getApplicationContext();
         packWorker.execute(()->{
             String result;
@@ -1981,7 +1983,13 @@ public final class MainActivity extends Activity implements LocationListener {
             }));result="Routing map ready · lane guidance where mapped";}
             catch(Exception missing){result=missing.getMessage();}
             final String status=result;
-            runOnUiThread(()->{downloadingLocalPack=false;if(!isFinishing()&&!active&&route==null&&!routing)setStatus(status);});
+            runOnUiThread(()->{
+                downloadingLocalPack=false;preparingRoutingArea=false;
+                boolean resume=routeAfterAreaPreparation;routeAfterAreaPreparation=false;
+                if(!isFinishing()&&!active&&route==null&&!routing){
+                    setStatus(status);if(resume&&routeAfterAreaGeneration==requestGeneration&&destination!=null)planRoute(true);
+                }
+            });
         });
     }
     private boolean packOfferChecked;
@@ -3550,7 +3558,11 @@ public final class MainActivity extends Activity implements LocationListener {
             requestFreshLocation();setStatus("Waiting for a fresh GPS position; current route retained");
             return;
         }
-        if(downloadingLocalPack){setStatus("Preparing routing map · try the route again when ready");return;}
+        if(downloadingLocalPack){
+            if(firstRoute&&preparingRoutingArea){routeAfterAreaPreparation=true;routeAfterAreaGeneration=requestGeneration;setStatus("Preparing routing map · route will calculate when ready");}
+            else setStatus("Wait for the current map download to finish");
+            return;
+        }
         routing = true;
         lastRouteRequest = SystemClock.elapsedRealtime();
         final int plannedGeneration = ++requestGeneration;
