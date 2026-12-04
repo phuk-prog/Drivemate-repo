@@ -34,7 +34,7 @@ public final class PinGpsPolicyTest {
         check(!LocationDeliveryPolicy.newer(stamp(200000,0),stamp(1000,0)));
         check(LocationDeliveryPolicy.fresh(stamp(1000,1000),2000,2_000_000_000L,1000));
         check(!LocationDeliveryPolicy.fresh(stamp(1000,1000),2000,2_001_000_000L,1000));
-        check(!LocationDeliveryPolicy.fresh(stamp(3000,1000),2000,2_000_000_000L,1000));
+        check(LocationDeliveryPolicy.fresh(stamp(3000,1000),2000,2_000_000_000L,1000)); // Valid monotonic time wins after wall-clock rollback.
         check(!LocationDeliveryPolicy.fresh(stamp(1000,3000),2000,2_000_000_000L,1000));
         check(!LocationDeliveryPolicy.fresh(stamp(0,1000),2000,2_000_000_000L,1000));
         check(!LocationDeliveryPolicy.fresh(null,2000,2_000_000_000L,1000));

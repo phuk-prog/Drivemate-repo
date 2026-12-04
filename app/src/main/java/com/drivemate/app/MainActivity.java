@@ -106,10 +106,11 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean gpsLost;
     private final Runnable gpsWatchdog = new Runnable() {
         @Override public void run() {
+            updateGpsConfidence();
             if(active&&route!=null)updateTimingNote();
             if(upcomingDialog!=null&&!canInspectGuidance())dismissUpcoming();
             if ((active||freeDriving) && currentLocation != null
-                    && System.currentTimeMillis() - currentLocation.getTime() > LocationThresholds.GPS_LOST_AFTER_MS) {
+                    && LocationTime.ageMillis(currentLocation) > LocationThresholds.GPS_LOST_AFTER_MS) {
                 if (!gpsLost) {
                     gpsLost = true;
                     setStatus("GPS signal lost · waiting for a fresh fix");
@@ -423,8 +424,7 @@ public final class MainActivity extends Activity implements LocationListener {
         @Override public Runnable prepareFix(Location fix){
             // Avoid expensive projections for obviously unusable fixes. The ordered
             // main-thread quality gate remains authoritative, including freshness on delivery.
-            if (!MapStartupPolicy.freshForRouting(fix.getLatitude(),fix.getLongitude(),fix.getTime(),
-                    System.currentTimeMillis(),fix.hasAccuracy()?fix.getAccuracy():101f))
+            if (!LocationTime.freshForRouting(fix))
                 return ()->{if(!isDestroyed())onLocationChanged(fix);};
             final NavigationPositionEngine.Prepared position=navigationEngines.prepare(fix);
             return ()->{if(!isDestroyed())onLocationChangedPrepared(fix,position);};
@@ -484,12 +484,12 @@ public final class MainActivity extends Activity implements LocationListener {
     private GeoMath.Point trackAnchor;private long trackAnchorAt;private double trackBearing=Double.NaN;private long trackBearingAt;
     private void updateTrack(Location fix){
         if(fix==null||fix.hasAccuracy()&&fix.getAccuracy()>30)return;
-        GeoMath.Point p=gpsPoint(fix);long t=fix.getTime();
+        GeoMath.Point p=gpsPoint(fix);long t=LocationTime.sampleMillis(fix);
         if(trackAnchor==null||t-trackAnchorAt>15000||t<trackAnchorAt){trackAnchor=p;trackAnchorAt=t;return;}
         if(GeoMath.distance(trackAnchor,p)>=25){trackBearing=GeoMath.bearingDegrees(trackAnchor,p);trackBearingAt=t;trackAnchor=p;trackAnchorAt=t;}
     }
     private double recentTrackBearing(){
-        return currentLocation!=null&&Double.isFinite(trackBearing)&&currentLocation.getTime()-trackBearingAt<=10000?trackBearing:Double.NaN;
+        return currentLocation!=null&&Double.isFinite(trackBearing)&&LocationTime.sampleMillis(currentLocation)-trackBearingAt<=10000?trackBearing:Double.NaN;
     }
     private long lastJoinCameraAt=-1;
     /** Real Home/Work drive times from TomTom, refreshed at most every 5 minutes. */
@@ -511,6 +511,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private SensorEventListener rotationListener;
     private int sensorGeneration;
     private SensorEventListener rotationListenerFor(int generation) { return new SensorEventListener() {
+        private int sensorAccuracy=SensorManager.SENSOR_STATUS_ACCURACY_HIGH;
         private final float[] matrix = new float[9], remapped = new float[9], angles = new float[3];
         @Override public void onSensorChanged(SensorEvent event) {
             // Phone assumed upright in a car mount (screen towards the driver, camera forward).
@@ -531,20 +532,25 @@ public final class MainActivity extends Activity implements LocationListener {
             }
             lastAzimuth = azimuth; lastAzimuthNs = event.timestamp;
             final boolean haveRate=updatedRate;final double rate=yawRate;
+            final long observed=event.timestamp/1_000_000L;final int accuracy=Math.min(event.accuracy,sensorAccuracy);
             gpsHandler.post(()->{
                 if(generation!=sensorGeneration||!rotationSensorOn||isDestroyed())return;
-                headingFusion.onSensorAzimuth(azimuth);
+                headingFusion.onSensorAzimuth(azimuth,observed,accuracy);
+                if(accuracy<2||SystemClock.elapsedRealtime()<observed||SystemClock.elapsedRealtime()-observed>HeadingFusion.SENSOR_MAX_AGE_MS)return;
                 if(haveRate)deadReckoner.onYawRate(rate);
             });
         }
         private double lastAzimuth, yawRate;
         private long lastAzimuthNs;
-        @Override public void onAccuracyChanged(Sensor sensor, int accuracy) { }
+        @Override public void onAccuracyChanged(Sensor sensor, int accuracy) {
+            sensorAccuracy=accuracy;
+            if(accuracy<SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM)gpsHandler.post(()->{if(generation==sensorGeneration)headingFusion.invalidateSensor();});
+        }
     }; }
     private final Runnable deadReckonTick = new Runnable() {
         @Override public void run() {
             if (foreground && displayGps != null) {
-                long now = System.currentTimeMillis();
+                long now = SystemClock.elapsedRealtime();
                 RouteDeadReckoner.Estimate bridged = active && route != null ? routeBridge.estimate(now) : null;
                 if (bridged != null) {
                     if (estimateStartedAt < 0) estimateStartedAt = now;
@@ -566,6 +572,18 @@ public final class MainActivity extends Activity implements LocationListener {
             gpsHandler.postDelayed(this, 500);
         }
     };
+    private void updateGpsConfidence(){
+        if(gpsAccuracyText==null)return;
+        long age=LocationTime.ageMillis(currentLocation);
+        float accuracy=currentLocation!=null&&currentLocation.hasAccuracy()?currentLocation.getAccuracy():Float.NaN;
+        GpsConfidence.State state=GpsConfidence.state(age,accuracy,showingEstimate);
+        String text=GpsConfidence.label(state);
+        if(state!=GpsConfidence.State.LOST&&state!=GpsConfidence.State.ESTIMATED&&Float.isFinite(accuracy))text+=" · ±"+Math.round(accuracy)+" m";
+        if(state!=GpsConfidence.State.LOST)text+=satelliteSuffix();
+        if(active&&state==GpsConfidence.State.GOOD&&!guidancePositionConfirmed)text+=" · checking road match";
+        if(routing)text+=" · calculating route";
+        gpsAccuracyText.setText(text);gpsAccuracyText.setContentDescription("Location status: "+text);
+    }
     private void endEstimate(long now) {
         if (estimateStartedAt >= 0) positionEngine.diagnostics().recordBridge(now - estimateStartedAt);
         estimateStartedAt = -1;
@@ -964,7 +982,7 @@ public final class MainActivity extends Activity implements LocationListener {
         repeatButton.setContentDescription("Repeat next spoken turn");
         repeatButton.setVisibility(View.GONE);
         repeatButton.setOnClickListener(v -> {
-            if (!guidancePositionConfirmed || gpsLost || currentLocation==null || System.currentTimeMillis()-currentLocation.getTime()>10000) showError("Position not confirmed · check road signs.");
+            if (!guidancePositionConfirmed || gpsLost || currentLocation==null || LocationTime.ageMillis(currentLocation)>10000) showError("Position not confirmed · check road signs.");
             else if (nextInstruction.isEmpty()) showError("No upcoming direction yet.");
             else if (voiceMode == DrivingVoicePolicy.SILENT)
                 Toast.makeText(this, "Enable voice guidance to repeat a turn",
@@ -1122,19 +1140,13 @@ public final class MainActivity extends Activity implements LocationListener {
         followButton.setOnClickListener(v -> {
             followLocation = true;
             updateFollowButton();
-            if (currentLocation != null && active && route != null && MapStartupPolicy.freshForRouting(
-                    currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getTime(),System.currentTimeMillis(),
-                    currentLocation.hasAccuracy()?currentLocation.getAccuracy():101f)) {
+            if (currentLocation != null && active && route != null && LocationTime.freshForRouting(currentLocation)) {
                 smoothFollow = new SmoothFollowCamera(route.motionIndex);
                 lastCameraUpdate = 0;
                 updateGuidance(currentLocation);
                 startSmoothLoop();
             } else if (currentLocation != null
-                    && MapStartupPolicy.freshForRouting(
-                            currentLocation.getLatitude(), currentLocation.getLongitude(),
-                            currentLocation.getTime(), System.currentTimeMillis(),
-                            currentLocation.hasAccuracy()
-                                    ? currentLocation.getAccuracy() : 101f)) {
+                    && LocationTime.freshForRouting(currentLocation)) {
                 centreOnLocation(true);
             } else {
                 requestFreshLocation();
@@ -1561,10 +1573,7 @@ public final class MainActivity extends Activity implements LocationListener {
      */
     private void maybeFetchQuickEtas() {
         if (localRouting() || (!ownRouting() && apiKey.isEmpty()) || places == null || currentLocation == null || active) return;
-        if (!MapStartupPolicy.freshForRouting(
-                currentLocation.getLatitude(), currentLocation.getLongitude(),
-                currentLocation.getTime(), System.currentTimeMillis(),
-                currentLocation.hasAccuracy() ? currentLocation.getAccuracy() : 101f)) return;
+        if (!LocationTime.freshForRouting(currentLocation)) return;
         long now = SystemClock.elapsedRealtime();
         if (quickEtaFetchedAt != 0 && now - quickEtaFetchedAt < 5 * 60_000L) return;
         TomTomApi.Destination home = places.home();
@@ -2056,7 +2065,7 @@ public final class MainActivity extends Activity implements LocationListener {
         long now=SystemClock.elapsedRealtime();
         if(active||route!=null||routing||downloadingLocalPack||isFinishing()
                 ||(lastRoutingAreaCheck!=0&&now-lastRoutingAreaCheck<300000)||!new LocalRoutingPack(this).unmetered()
-                ||!MapStartupPolicy.freshForRouting(fix.getLatitude(),fix.getLongitude(),fix.getTime(),System.currentTimeMillis(),fix.hasAccuracy()?fix.getAccuracy():101f))return;
+                ||!LocationTime.freshForRouting(fix))return;
         lastRoutingAreaCheck=now;downloadingLocalPack=true;preparingRoutingArea=true;
         final GeoMath.Point here=gpsPoint(fix);final Context app=getApplicationContext();
         packWorker.execute(()->{
@@ -2191,14 +2200,14 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private void requestComparison(){/* Native-only: no external comparison requests. */}
     private void showMapReview(){
-        if(active || currentLocation==null || !currentLocation.hasSpeed() || currentLocation.getSpeed()>=0.5f || System.currentTimeMillis()-currentLocation.getTime()>10000){showError("Review map differences only after ending navigation and parking safely.");return;}
+        if(active || currentLocation==null || !currentLocation.hasSpeed() || currentLocation.getSpeed()>=0.5f || LocationTime.ageMillis(currentLocation)>10000){showError("Review map differences only after ending navigation and parking safely.");return;}
         List<MapReview.Finding> items=mapReview.snapshot();
         if(items.isEmpty()){new AlertDialog.Builder(this).setTitle("Journey map review").setMessage("No comparable differences recorded. Comparison requires an authorised TomTom connection and aligned road data.").setPositiveButton("Close",null).show();return;}
         String[] labels=new String[items.size()];for(int i=0;i<labels.length;i++)labels[i]=items.get(i).label();
         new AlertDialog.Builder(this).setTitle("Map review · "+items.size()+" possible differences").setItems(labels,(d,i)->surveyFinding(items.get(i))).setNeutralButton("Clear",(d,w)->mapReview.clear()).setNegativeButton("Close",null).show();
     }
     private boolean safelyParked(){
-        return !active&&currentLocation!=null&&currentLocation.hasSpeed()&&currentLocation.getSpeed()<0.5f&&System.currentTimeMillis()-currentLocation.getTime()<10000;
+        return !active&&currentLocation!=null&&currentLocation.hasSpeed()&&currentLocation.getSpeed()<0.5f&&LocationTime.ageMillis(currentLocation)<10000;
     }
     private void showSurveyNotes(){
         if(!safelyParked()){showError("Review surveys only when safely parked.");return;}
@@ -2678,7 +2687,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (!hasEnabledLocationProvider())
             return "Turn on your phone's Location service, then tap the GPS button.";
         if (currentLocation != null
-                && System.currentTimeMillis() - currentLocation.getTime() > 20000)
+                && LocationTime.ageMillis(currentLocation) > 20000)
             return "GPS position is out of date. Keep Location on and try again.";
         return "Waiting for a fresh GPS position. Move near a window or outdoors and retry.";
     }
@@ -2708,8 +2717,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         if (chosen == null) return;
         // A genuinely fresh, accurate fix can enter the normal GPS path.
-        if (MapStartupPolicy.freshForRouting(chosen.getLatitude(), chosen.getLongitude(),
-                chosen.getTime(), now, chosen.getAccuracy())) {
+        if (LocationTime.freshForRouting(chosen)) {
             onLocationChanged(chosen);
             return;
         }
@@ -2792,10 +2800,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private void onLocationChangedPrepared(Location fix,NavigationPositionEngine.Prepared position) {
         TomTomApi.Route owner=position==null?null:position.owner;
         GeoMath.Progress prepared=position==null?null:position.progress;
-        if (fix == null || !MapStartupPolicy.freshForRouting(
-                fix.getLatitude(), fix.getLongitude(), fix.getTime(),
-                System.currentTimeMillis(),
-                fix.hasAccuracy() ? fix.getAccuracy() : 101f)) return;
+        if (fix == null || !LocationTime.freshForRouting(fix)) return;
         // Drop noisy, out-of-order, teleporting or network-only fixes before they
         // reach the map, guidance or the off-route logic.
         FixQualityPolicy.Sample sample = position==null?NavigationPositionEngine.sample(fix):position.sample;
@@ -2810,20 +2815,20 @@ public final class MainActivity extends Activity implements LocationListener {
         boolean bearingTrusted = HeadingFusion.gpsBearingTrusted(fix.hasBearing(),
                 fix.hasSpeed() ? fix.getSpeed() : 0f,
                 fix.hasBearingAccuracy() ? fix.getBearingAccuracyDegrees() : 0f,
-                fix.hasBearingAccuracy());
-        if (bearingTrusted) headingFusion.onTrustedGpsBearing(fix.getBearing(), fix.getTime());
-        double fusedHeading = bearingTrusted ? Double.NaN : headingFusion.fusedHeading(fix.getTime());
+                fix.hasBearingAccuracy())&&LocationTime.fresh(fix,2000);
+        if (bearingTrusted) headingFusion.onTrustedGpsBearing(fix.getBearing(), SystemClock.elapsedRealtime());
+        double fusedHeading = bearingTrusted ? Double.NaN : headingFusion.fusedHeading(SystemClock.elapsedRealtime());
         boolean haveHeading = fix.hasBearing() || Double.isFinite(fusedHeading);
         GeoMath.Point fixPoint = new GeoMath.Point(fix.getLatitude(), fix.getLongitude());
-        deadReckoner.onFix(fixPoint, fix.getTime(), fix.hasSpeed() ? fix.getSpeed() : 0f,
+        deadReckoner.onFix(fixPoint, LocationTime.sampleMillis(fix), fix.hasSpeed() ? fix.getSpeed() : 0f,
                 fix.hasBearing() ? fix.getBearing() : (Double.isFinite(fusedHeading) ? fusedHeading : 0d),
                 haveHeading);
         if(active&&route!=null&&owner==route&&prepared!=null){
             // A route changed while this fix was being prepared: wait for its next worker projection.
-            routeBridge.onPreparedFix(fixPoint,fix.hasAccuracy()?fix.getAccuracy():30f,fix.getTime(),
+            routeBridge.onPreparedFix(fixPoint,fix.hasAccuracy()?fix.getAccuracy():30f,LocationTime.sampleMillis(fix),
                     fix.hasSpeed()?fix.getSpeed():0f,position.expectedSpeed,prepared);
         }
-        endEstimate(System.currentTimeMillis());
+        endEstimate(SystemClock.elapsedRealtime());
         if (gpsLost) {
             gpsLost = false;
             if (active) {
@@ -2831,8 +2836,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 saySystemWarning("GPS signal restored.");
             }
         }
-        if (currentLocation != null && fix.getTime() < currentLocation.getTime()
-                && currentLocation.getTime() - fix.getTime() > 3000) return;
+        if (currentLocation != null && LocationTime.sampleMillis(fix)<LocationTime.sampleMillis(currentLocation)) return;
         updateTrack(fix);
         currentLocation = fix;
         if(pinAwaitingFix!=null&&pinAwaitingFix==destination&&!active&&!routing){pinAwaitingFix=null;planRoute(true);}
@@ -2888,12 +2892,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         if(freeDriving&&!active&&!routing)updateFreeRoadIntelligence(fix);
         updateLiveIncidents(fix);
-        if (gpsAccuracyText != null && active) {
-            gpsAccuracyText.setText("GPS accuracy "
-                    + (fix.hasAccuracy() ? "±" + Math.round(fix.getAccuracy()) + " m" : "unknown")
-                    + satelliteSuffix()
-                    + (routing ? "  ·  updating traffic route…" : ""));
-        }
+        updateGpsConfidence();
         if (active && route != null) updateGuidance(fix);
         else if(active&&joiningRoute&&followLocation&&lastJoinCameraAt>=0&&SystemClock.elapsedRealtime()-lastJoinCameraAt>=1000){centreOnLocation(false);lastJoinCameraAt=SystemClock.elapsedRealtime();}
     }
@@ -2975,7 +2974,7 @@ public final class MainActivity extends Activity implements LocationListener {
         FreeDriveRoadMatch.Match match=null;
         if(freeRoadContext!=null&&!gpsLost&&fix.hasBearing()&&fix.hasSpeed()&&fix.hasAccuracy()
                 &&(!fix.hasBearingAccuracy()||fix.getBearingAccuracyDegrees()<=20)){
-            try{match=freeRoadMatch.confirm(FreeDriveRoadMatch.match(freeRoadContext.ways,point,fix.getAccuracy(),fix.getBearing(),fix.getSpeed()),fix.getTime());}
+            try{match=freeRoadMatch.confirm(FreeDriveRoadMatch.match(freeRoadContext.ways,point,fix.getAccuracy(),fix.getBearing(),fix.getSpeed()),LocationTime.sampleMillis(fix));}
             catch(Exception ignored){freeRoadMatch.reset();}
         }else freeRoadMatch.reset();
         if(match==null){
@@ -3021,7 +3020,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void centreOnLocation(boolean forceZoom) {
-        if(currentLocation==null||!MapStartupPolicy.freshForRouting(currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getTime(),System.currentTimeMillis(),currentLocation.hasAccuracy()?currentLocation.getAccuracy():101f))return;
+        if(currentLocation==null||!LocationTime.freshForRouting(currentLocation))return;
         GeoMath.Point position=gpsPoint(currentLocation);
         boolean vector = showingVector();
         if(freeDriving && !active && route==null){
@@ -3313,7 +3312,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private void startNavigation() {
         if (route == null || destination == null) return;
         if (NavigationStartPolicy.previewOnly(route.provider)){showError("Local routing is preview-only until driving guidance is validated.");return;}
-        if (currentLocation == null || !NavigationStartPolicy.freshFix(currentLocation.getLatitude(), currentLocation.getLongitude(), currentLocation.getTime(), System.currentTimeMillis(), currentLocation.hasAccuracy() ? currentLocation.getAccuracy() : Float.NaN)) {
+        if (currentLocation == null || !(LocationTime.freshForRouting(currentLocation)&&LocationTime.fresh(currentLocation,15000))) {
             // Do not just refuse: ask for full-rate fixes and start as soon as a fresh one arrives.
             if (!startWhenFix) {
                 startWhenFix = true;
@@ -3413,7 +3412,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private TomTomApi.Destination pinAwaitingFix;
     private boolean canDropPin(){
         boolean moving=currentLocation!=null&&currentLocation.hasSpeed()&&currentLocation.getSpeed()>=.5f
-                &&MapStartupPolicy.freshForRouting(currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getTime(),System.currentTimeMillis(),currentLocation.hasAccuracy()?currentLocation.getAccuracy():101f);
+                &&LocationTime.freshForRouting(currentLocation);
         return !moving&&!active&&!routing&&!startWhenFix&&!searchPending&&!downloadingLocalPack&&!isFinishing()&&!isDestroyed();
     }
     private void showDroppedPin(GeoMath.Point point){
@@ -3430,8 +3429,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private void selectDestination(TomTomApi.Destination selected){selectDestination(selected,false);}
     private void selectDestination(TomTomApi.Destination selected,boolean keepPinWithoutFix) {
-        boolean fresh=currentLocation!=null&&MapStartupPolicy.freshForRouting(
-                currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getTime(),System.currentTimeMillis(),currentLocation.hasAccuracy()?currentLocation.getAccuracy():101f);
+        boolean fresh=currentLocation!=null&&LocationTime.freshForRouting(currentLocation);
         if(!fresh&&!keepPinWithoutFix){
             // Selecting a destination must never silently use the remembered
             // startup map centre or an old system cached GPS measurement.
@@ -3526,7 +3524,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (currentLocation == null || !ArrivalPolicy.canSaveParking(
                 currentLocation.hasAccuracy() ? currentLocation.getAccuracy() : Float.MAX_VALUE,
                 currentLocation.hasSpeed() ? currentLocation.getSpeed() : Float.MAX_VALUE,
-                currentLocation.getTime(), System.currentTimeMillis())) {
+                LocationTime.sampleMillis(currentLocation), SystemClock.elapsedRealtime())) {
             showError("Parking location not saved · wait for fresh precise stationary GPS.");
             return;
         }
@@ -3567,13 +3565,13 @@ public final class MainActivity extends Activity implements LocationListener {
         s.routingStats = NativeRegionalRouter.STATS.summary();
         s.executionCapabilities=ExecutionCapabilities.describe(this);
         s.rendererStats=vectorMap==null?"":vectorMap.cacheStats();
-        s.headingFusion = headingFusion.fusedHeading(System.currentTimeMillis());
+        s.headingFusion = headingFusion.fusedHeading(SystemClock.elapsedRealtime());
         s.offRouteMetres = active ? lastOffRouteMetres : Double.NaN;
         s.matchReason=(joiningRoute?"JOINING_ROUTE / "+lastMatchReason:lastMatchReason)
                 +(route==null?"":" / map: "+(vectorMap!=null&&showingVector()?vectorMap.geometryDescription():RouteMapPolicy.description(route.provider,false)))
                 +(showingVector()&&vectorMap!=null?" / visual alignment: "+vectorMap.routeAlignmentDiagnostic():" / raster alignment not measured")
                 +" / base map "+DriveTileServer.release(this).tag;
-        s.fixAgeMs=currentLocation==null?-1:Math.max(0,System.currentTimeMillis()-currentLocation.getTime());
+        s.fixAgeMs=currentLocation==null?-1:Math.max(0,LocationTime.ageMillis(currentLocation));
         s.cameraMode = cameraModeName();
         s.followingCar = followLocation;
         s.highDetailTiles = false; // vector default; explicit raster fallback remains possible
@@ -3591,7 +3589,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (currentLocation == null || !ArrivalPolicy.canSaveParking(
                 currentLocation.hasAccuracy() ? currentLocation.getAccuracy() : Float.MAX_VALUE,
                 currentLocation.hasSpeed() ? currentLocation.getSpeed() : Float.MAX_VALUE,
-                currentLocation.getTime(), System.currentTimeMillis())) {
+                LocationTime.sampleMillis(currentLocation), SystemClock.elapsedRealtime())) {
             showError("Park safely and wait for precise stationary GPS before saving.");
             return;
         }
@@ -3652,7 +3650,7 @@ public final class MainActivity extends Activity implements LocationListener {
             if (route == null) showError("Connect to the internet to calculate a route.");
             return;
         }
-        if (!MapStartupPolicy.freshForRouting(currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getTime(),System.currentTimeMillis(),currentLocation.hasAccuracy()?currentLocation.getAccuracy():101f)) {
+        if (!LocationTime.freshForRouting(currentLocation)) {
             requestFreshLocation();setStatus("Waiting for a fresh GPS position; current route retained");
             return;
         }
@@ -3746,9 +3744,9 @@ public final class MainActivity extends Activity implements LocationListener {
         if(generation!=requestGeneration||isFinishing()||isDestroyed())return;
         long now=System.currentTimeMillis();
         Location fix=currentLocation;
-        boolean valid=assessedRoute==route&&assessedActive==active&&assessedMode==rerouteMode&&now>=assessedAt
-                &&(first||assessedFix==fix&&now-assessedAt<=250
-                &&(fix==null||(assessedAt-fix.getTime()<=LocationThresholds.GPS_LOST_AFTER_MS)==(now-fix.getTime()<=LocationThresholds.GPS_LOST_AFTER_MS))
+        boolean valid=assessedRoute==route&&assessedActive==active&&assessedMode==rerouteMode&&SystemClock.elapsedRealtime()>=decision.assessedElapsed
+                &&(first||assessedFix==fix&&SystemClock.elapsedRealtime()-decision.assessedElapsed<=250
+                &&(fix==null||(LocationTime.ageMillis(fix,decision.assessedElapsed,assessedAt)<=LocationThresholds.GPS_LOST_AFTER_MS)==(LocationTime.ageMillis(fix)<=LocationThresholds.GPS_LOST_AFTER_MS))
                 &&(route==null||route.trafficFresh(assessedAt)==route.trafficFresh(now))
                 &&candidate.trafficFresh(assessedAt)==candidate.trafficFresh(now));
         if(!valid){
@@ -3788,7 +3786,7 @@ public final class MainActivity extends Activity implements LocationListener {
             return;
         }
         if (System.currentTimeMillis() - pendingRouteAtMs > 45000
-                || System.currentTimeMillis() - currentLocation.getTime() > 12000
+                || LocationTime.ageMillis(currentLocation) > 12000
                 || GeoMath.distance(gpsPoint(currentLocation), pendingRouteOrigin) > 110) {
             clearPendingRoute();
             setStatus("Suggested route expired · checking again");
@@ -4009,7 +4007,7 @@ public final class MainActivity extends Activity implements LocationListener {
             suspendPositionGuidance("POSITION UNCERTAIN · CHECK ROAD SIGNS","Waiting for a fresh position");return;
         }
         Location fix=result.fix;long wall=System.currentTimeMillis();
-        if(result.stale||gpsLost||wall-fix.getTime()>10000||wall<fix.getTime()){
+        if(result.stale||gpsLost||!LocationTime.fresh(fix,10000)){
             suspendPositionGuidance("POSITION UNCERTAIN · CHECK ROAD SIGNS","Waiting for a fresh position");return;
         }
         NavigationMatch.State matched=result.match;
@@ -4036,7 +4034,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
 
         // result.metrics is set when the processor accepted the position (confident, or carrying on right after a reroute).
-        if ((!matched.confident && result.metrics == null) || System.currentTimeMillis() - fix.getTime() > 10000) {
+        if ((!matched.confident && result.metrics == null) || LocationTime.ageMillis(fix) > 10000) {
             if(joining){showJoiningRoute(fix,now);return;}
             String reason=matched.reason==NavigationMatch.Reason.POOR_ACCURACY ? "GPS accuracy too low · "+Math.round(accuracy)+" m" : matched.reason==NavigationMatch.Reason.AMBIGUOUS ? "Matching position to nearby roads" : matched.reason==NavigationMatch.Reason.RECOVERING ? "Confirming position on route" : "Position not confirmed on route";
             if(matched.reason==NavigationMatch.Reason.OUTSIDE_WINDOW && accuracy<=35 && fix.hasSpeed() && fix.getSpeed()<1.5f && facts.startDistance<=100 && projected.offRouteMetres<=100) {
@@ -4073,7 +4071,7 @@ public final class MainActivity extends Activity implements LocationListener {
         double leftMetres=metrics.remaining;
         ArrivalPolicy.State arrival=metrics.arrival;
         if (arrival == ArrivalPolicy.State.ARRIVED) {
-            if(wall-fix.getTime()<=5000&&currentLocation!=null&&currentLocation.getTime()==fix.getTime()){stopNavigation(true);return;}
+            if(LocationTime.fresh(fix,5000)&&currentLocation!=null&&LocationTime.sampleMillis(currentLocation)==LocationTime.sampleMillis(fix)){stopNavigation(true);return;}
             // A newer GPS fix is already being processed. Do not end the trip from an older result.
             return;
         }
@@ -4353,7 +4351,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean canInspectGuidance(){
         if(!active||route==null||!guidancePositionConfirmed||gpsLost||currentLocation==null||stabilizedAlong<0)return false;
         Location fix=currentLocation;
-        long age=System.currentTimeMillis()-fix.getTime();
+        long age=LocationTime.ageMillis(fix);
         return age>=0&&age<5000&&fix.hasAccuracy()&&fix.getAccuracy()<=25&&fix.hasSpeed()&&fix.getSpeed()<0.5f;
     }
 
@@ -4460,7 +4458,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 && ArrivalPolicy.canSaveParking(
                         currentLocation.hasAccuracy() ? currentLocation.getAccuracy() : Float.MAX_VALUE,
                         currentLocation.hasSpeed() ? currentLocation.getSpeed() : Float.MAX_VALUE,
-                        currentLocation.getTime(), System.currentTimeMillis());
+                        LocationTime.sampleMillis(currentLocation), SystemClock.elapsedRealtime());
         stopSmoothLoop();
         smoothFollow = null;
         ++requestGeneration;
@@ -4534,7 +4532,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (reviewAvailable && !isFinishing()) {
             // Never open the review UI when the car is still moving or speed is unknown.
             if (currentLocation != null && currentLocation.hasSpeed() && currentLocation.getSpeed() < 0.5f
-                    && System.currentTimeMillis()-currentLocation.getTime()<10000) showMapReview();
+                    && LocationTime.ageMillis(currentLocation)<10000) showMapReview();
             else setStatus("Journey ended · map review available in Settings when parked");
         } else if (offerParkedCar && !isFinishing()) offerSaveParkedCar();
     }

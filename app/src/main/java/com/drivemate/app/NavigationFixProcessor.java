@@ -35,7 +35,7 @@ final class NavigationFixProcessor {
         }
     }
     synchronized Result evaluate(Location fix,long now,long wall,long lastAttempt,long lastRequest,int failures,boolean routing){
-        if(wall-fix.getTime()>10000||wall<fix.getTime()||route.points.size()<2){
+        if(LocationTime.ageMillis(fix,now,wall)>10000||route.points.size()<2){
             guidance.resetArrival();return new Result(fix,now,null,null,null,null,-1,guidance.previousInstructionIndex,null,null,guidance.observedSpeed,true);
         }
         float accuracy=fix.hasAccuracy()?fix.getAccuracy():100f;
@@ -50,7 +50,7 @@ final class NavigationFixProcessor {
         }
         guidance.confirmed(facts);
         if(match.confident)guidance.confirmedOnce=true;
-        NavigationGuidanceEngine.Metrics metrics=guidance.metrics(facts,wall);
+        NavigationGuidanceEngine.Metrics metrics=guidance.metrics(facts,now);
         int next=metrics.arrival==ArrivalPolicy.State.ARRIVED?-1:guidance.nextInstruction(position,facts);
         NavigationGuidanceEngine.Maneuver maneuver=next<0?null:guidance.maneuver(route,next);
         double turn=next<0?Double.POSITIVE_INFINITY:Math.max(0,route.instructionOffsets[next]-match.progress.alongMetres);

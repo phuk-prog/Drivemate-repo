@@ -25,7 +25,7 @@ final class NavigationGuidanceEngine {
         final float speed,accuracy;
         final boolean hasSpeed;
         Facts(TomTomApi.Route route,TomTomApi.Destination destination,Location fix,NavigationMatch.State matched){
-            this.route=route;this.destination=destination;this.matched=matched;fixAt=fix.getTime();
+            this.route=route;this.destination=destination;this.matched=matched;fixAt=LocationTime.sampleMillis(fix);
             GeoMath.Point current=new GeoMath.Point(fix.getLatitude(),fix.getLongitude());
             startDistance=GeoMath.distance(current,route.points.get(0));
             destinationDistance=GeoMath.distance(current,destination.point);

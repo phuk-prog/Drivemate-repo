@@ -84,3 +84,7 @@ Map matching, camera and routing remain subject to physical-device and road vali
 ## Updates and releases
 
 The public app repository contains source/tests. The private release repository alone signs and distributes official APKs; the map repository publishes data. Use the certificate-verified signed release process and exact source identity documented in [repository workflow](REPOSITORY-WORKFLOW.md). A successful build or signed artifact is not proof that all endurance/device tests passed. This branch has not been packaged or published.
+
+## Understand GPS confidence
+
+The location status distinguishes **Good fix**, **Low accuracy**, **Estimated · no GPS** and **GPS lost**. A smooth marker or a satellite count does not prove the correct road is matched. An estimated position is display-only; follow road signs while the app waits to confirm a real position. The app can add another available phone positioning provider when updates stall, but this cannot create satellite reception indoors or guarantee greater accuracy.

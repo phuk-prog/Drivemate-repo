@@ -22,7 +22,7 @@ public final class LocationHubDeliveryTest {
         Location exported=hub.lastFix();exported.setLatitude(2);check(hub.lastFix().getLatitude()==53.4);
         hub.submitTestFix(fix(SystemClock.now-1_000_000L),()->{});Handler.drain();check(screen.received==1);check(engine.received==1);
         Location bad=fix(SystemClock.now+1_000_000_000L);hub.submitTestFix(bad,()->{});Handler.drain();check(engine.received==1);
-        bad=fix(SystemClock.now);bad.setTime(System.currentTimeMillis()+60000);hub.submitTestFix(bad,()->{});Handler.drain();check(engine.received==1);
+        bad=fix(SystemClock.now+1_000_000_000L);bad.setTime(System.currentTimeMillis()+60000);hub.submitTestFix(bad,()->{});Handler.drain();check(engine.received==1);
         bad=fix(SystemClock.now);bad.setLatitude(Double.NaN);hub.submitTestFix(bad,()->{});Handler.drain();check(engine.received==1);
         Location good=fix(SystemClock.now);hub.submitTestFix(good,()->{});Handler.drain();check(engine.received==2);check(screen.received==2);
         Sink replacement=new Sink();hub.attach(replacement);SystemClock.now+=4_000_000_000L;Handler.drain();check(replacement.received==0);

@@ -112,44 +112,63 @@ final class LocationHub {
      * @return {@link #REQUESTED}, {@link #FUSED}, {@link #GPS} flags; 0 when no provider is on
      * @throws SecurityException without location permission (the caller checks it first and reports it)
      */
+    private boolean fusedRegistered,gpsRegistered,networkRegistered,gnssRegistered;
+    private long interval,networkInterval,subscribedAt,recoveryAttempt=-1,networkAttempt=-1;
+    private float distance;
+    private void updateFlags(){flags=(fusedRegistered||gpsRegistered||networkRegistered?REQUESTED:0)|(fusedRegistered?FUSED:0)|(gpsRegistered?GPS:0);}
     @android.annotation.SuppressLint("MissingPermission")
-    synchronized int subscribe(boolean navigatingMode, long intervalMs, float minDistance, long networkIntervalMs) {
-        if (manager == null) return 0;
-        if (subscribed && navigating == navigatingMode) return flags;
-        if (subscribed) unsubscribe();
-        if (testFeedOnly) {
-            subscribed = true; navigating = navigatingMode; flags = REQUESTED | GPS;
-            return flags;
+    private synchronized void registerAvailable(boolean networkNeeded){
+        if(testFeedOnly||manager==null)return;
+        if(!fusedRegistered&&Build.VERSION.SDK_INT>=Build.VERSION_CODES.S){
+            try{if(manager.hasProvider(LocationManager.FUSED_PROVIDER)&&manager.isProviderEnabled(LocationManager.FUSED_PROVIDER)){
+                LocationRequest request=new LocationRequest.Builder(interval).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                        .setMinUpdateIntervalMillis(interval).setMinUpdateDistanceMeters(distance).build();
+                manager.requestLocationUpdates(LocationManager.FUSED_PROVIDER,request,worker::post,listener);fusedRegistered=true;
+            }}catch(IllegalArgumentException unsupported){} // Other providers remain independently usable.
         }
-        int got = 0;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                && manager.hasProvider(LocationManager.FUSED_PROVIDER)
-                && manager.isProviderEnabled(LocationManager.FUSED_PROVIDER)) {
-            LocationRequest request = new LocationRequest.Builder(intervalMs)
-                    .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
-                    .setMinUpdateIntervalMillis(intervalMs)
-                    .setMinUpdateDistanceMeters(minDistance)
-                    .build();
-            manager.requestLocationUpdates(LocationManager.FUSED_PROVIDER, request, worker::post, listener);
-            got |= REQUESTED | FUSED;
+        if(!gpsRegistered){try{if(manager.isProviderEnabled(LocationManager.GPS_PROVIDER)){
+            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER,interval,distance,listener,worker.getLooper());gpsRegistered=true;
+            if(!gnssRegistered){manager.registerGnssStatusCallback(gnss,worker);gnssRegistered=true;}
+        }}catch(IllegalArgumentException unsupported){}}
+        if(!networkRegistered&&(networkNeeded||!fusedRegistered)){
+            try{if(manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)){
+                manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,networkInterval,distance,listener,worker.getLooper());networkRegistered=true;
+            }}catch(IllegalArgumentException unsupported){}
         }
-        if (manager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, intervalMs, minDistance, listener, worker.getLooper());
-            manager.registerGnssStatusCallback(gnss, worker);
-            got |= REQUESTED | GPS;
+        updateFlags();
+    }
+    private final Runnable recoverProviders=new Runnable(){@Override public void run(){
+        synchronized(LocationHub.this){
+            if(!subscribed||testFeedOnly)return;
+            long now=android.os.SystemClock.elapsedRealtime();
+            Location fix=last;
+            long age=fix!=null&&fix.hasAccuracy()&&Float.isFinite(fix.getAccuracy())&&fix.getAccuracy()>=0&&fix.getAccuracy()<=LocationThresholds.GOOD_ACCURACY_METRES?LocationTime.ageMillis(fix):Long.MAX_VALUE;
+            boolean stalled=ProviderRecoveryPolicy.networkNeeded(now,subscribedAt,age);
+            if(ProviderRecoveryPolicy.retry(now,recoveryAttempt)||stalled&&!networkRegistered&&ProviderRecoveryPolicy.retry(now,networkAttempt)){
+                recoveryAttempt=now;if(stalled)networkAttempt=now;
+                try{registerAvailable(stalled);}
+                catch(SecurityException revoked){unsubscribe();return;}
+            }
+            worker.postDelayed(this,ProviderRecoveryPolicy.CHECK_MS);
         }
-        if ((got & FUSED) == 0 && manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, networkIntervalMs, minDistance, listener, worker.getLooper());
-            got |= REQUESTED;
-        }
-        subscribed = (got & REQUESTED) != 0;
-        navigating = navigatingMode;
-        flags = got;
-        return got;
+    }};
+    @android.annotation.SuppressLint("MissingPermission")
+    synchronized int subscribe(boolean navigatingMode,long intervalMs,float minDistance,long networkIntervalMs){
+        if(manager==null)return 0;
+        if(subscribed&&navigating==navigatingMode)return flags;
+        if(subscribed)unsubscribe();
+        interval=intervalMs;distance=minDistance;networkInterval=networkIntervalMs;
+        navigating=navigatingMode;subscribedAt=android.os.SystemClock.elapsedRealtime();recoveryAttempt=networkAttempt=-1;
+        if(testFeedOnly){subscribed=true;flags=REQUESTED|GPS;return flags;}
+        try{registerAvailable(false);}catch(SecurityException revoked){unsubscribe();throw revoked;}
+        subscribed=(flags&REQUESTED)!=0;
+        if(subscribed){worker.removeCallbacks(recoverProviders);worker.postDelayed(recoverProviders,ProviderRecoveryPolicy.CHECK_MS);}
+        return flags;
     }
 
     synchronized void unsubscribe() {
-        if (manager == null || !subscribed) return;
+        if (manager == null) return;
+        worker.removeCallbacks(recoverProviders);
         if (testFeedOnly) { subscribed = false; flags = 0; return; }
         try {
             manager.removeUpdates(listener);
@@ -158,6 +177,7 @@ final class LocationHub {
             // Permission revoked: nothing is registered any more.
         }
         subscribed = false;
+        fusedRegistered=gpsRegistered=networkRegistered=gnssRegistered=false;
         flags = 0;
     }
 
@@ -186,9 +206,17 @@ final class LocationHub {
             if(trip!=null&&trip!=target)trip.onFix(new Location(snapshot));
         }
         @Override public void onProviderDisabled(String provider) {
+            synchronized(LocationHub.this){
+                if(LocationManager.FUSED_PROVIDER.equals(provider))fusedRegistered=false;
+                if(LocationManager.GPS_PROVIDER.equals(provider))gpsRegistered=false;
+                if(LocationManager.NETWORK_PROVIDER.equals(provider))networkRegistered=false;
+                updateFlags();recoveryAttempt=-1;
+            }
             main.post(() -> { Sink s = target(); if (s != null) s.onProviderDisabled(provider); });
         }
-        @Override public void onProviderEnabled(String provider) { /* fixes follow */ }
+        @Override public void onProviderEnabled(String provider) {
+            synchronized(LocationHub.this){recoveryAttempt=-1;}
+        }
         @Override @SuppressWarnings("deprecation")
         public void onStatusChanged(String provider, int status, Bundle extras) { }
     };

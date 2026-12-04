@@ -22,3 +22,5 @@ Regional recovery evidence: REGIONAL-COVERAGE-VERIFICATION.md.
 Voice and maintainability evidence: VOICE-INPUT-VERIFICATION.md.
 
 Pin selection and GPS delivery: PIN-GPS-VERIFICATION.md. New capability and GPS cache/order hardening implemented with focused host evidence. Existing percentages remain unchanged pending Android gesture/lifecycle and real-device GPS validation; no prior standalone pin/GPS baseline is invented. Next lowest remains ETA/traffic, routing coverage and code maintainability at 60%.
+
+GPS system pass for 2.3.17: GPS-SYSTEM-VERIFICATION.md. All five implementation/work items are included; synthetic Android scenarios and release validation run under the user-authorized full verification phase. Physical reception comparisons remain pending, so no competitor accuracy percentages are assigned.

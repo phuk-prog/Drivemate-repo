@@ -8,12 +8,7 @@ final class LocationDeliveryPolicy {
         Stamp(long wallMillis,long elapsedNanos){this.wallMillis=wallMillis;this.elapsedNanos=elapsedNanos;}
     }
     static boolean fresh(Stamp fix,long wallNow,long elapsedNow,long maxAgeMillis){
-        if(fix==null||fix.wallMillis<=0||wallNow<fix.wallMillis||fix.elapsedNanos<0||maxAgeMillis<0)return false;
-        if(fix.elapsedNanos>0){
-            if(elapsedNow<fix.elapsedNanos)return false;
-            return (elapsedNow-fix.elapsedNanos)/1_000_000L<=maxAgeMillis;
-        }
-        return wallNow-fix.wallMillis<=maxAgeMillis;
+        return fix!=null&&maxAgeMillis>=0&&FixTiming.age(fix.wallMillis,fix.elapsedNanos,wallNow,elapsedNow)<=maxAgeMillis;
     }
     static boolean newer(Stamp previous,Stamp next){
         if(next==null)return false;
