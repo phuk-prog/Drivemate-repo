@@ -45,12 +45,19 @@ final class NativeRegionalRouter {
         List<DmUnifiedRegion> candidates=new NativeRegionPacks(app).candidates(from,to);
         Exception last=null;
         for(DmUnifiedRegion region:candidates){
+            RegionCandidates.checkCancelled();
             try{
                 DmTileEngine.Route path=region.engine.route(from,to,null,travelBearing,penalisedWays,preferences);
                 for(GeoMath.Point p:path.points)if(!region.covers(p))throw new DmTileEngine.CoverageException("Route crosses unverified regional boundary");
+                TomTomApi.Route converted=convert(region,path,from,to);
                 STATS.recordSuccess(path.expansions,path.ms);
-                return convert(region,path,from,to);
-            }catch(DmTileEngine.CoverageException | RoutePreferences.UnavailableException noPath){last=noPath;}
+                return converted;
+            }catch(Exception noPath){
+                // Retain integrity/boundary/avoidance checks on every independent graph.
+                // Cancellation and programming errors must not start another search.
+                RegionCandidates.requireRecoverable(noPath,failure->failure instanceof IOException||failure instanceof JSONException);
+                last=noPath;
+            }
         }
         if(last instanceof RoutePreferences.UnavailableException)throw last;
         throw new IOException(preferences.any()?"No route satisfies the selected road avoidance within installed regional coverage.":"No connected route within verified installed regional coverage. No external fallback.",last);

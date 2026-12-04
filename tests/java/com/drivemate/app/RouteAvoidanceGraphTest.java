@@ -9,7 +9,7 @@ public final class RouteAvoidanceGraphTest {
     private static void check(boolean value,String message){checks++;if(!value)throw new AssertionError(message);}
     private static final String CELL="1060_-40";
     private static final GeoMath.Point START=new GeoMath.Point(53.01,-1.99),END=new GeoMath.Point(53.03,-1.99);
-    private static DmTileEngine engine(String highway,String route,String surface,boolean tags)throws Exception{
+    static DmTileEngine engine(String highway,String route,String surface,boolean tags)throws Exception{
         return engine(highway,route,surface,tags,"residential");
     }
     private static DmTileEngine engine(String highway,String route,String surface,boolean tags,String alternativeHighway)throws Exception{

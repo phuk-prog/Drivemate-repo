@@ -13,18 +13,18 @@ STUBS = {'android/database/Cursor.java': 'package android.database; public inter
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--json-source',required=True,help='JSON-java src/main/java directory')
-    parser.add_argument('--test',choices=['avoidance','eta'],default='avoidance')
+    parser.add_argument('--test',choices=['avoidance','eta','coverage'],default='avoidance')
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1]
     json_source=Path(args.json_source).resolve()
     if not (json_source/'org/json/JSONObject.java').is_file():
         parser.error('JSON-java source directory unavailable')
-    test='EtaRouteIntegrationTest' if args.test=='eta' else 'RouteAvoidanceGraphTest'
+    test={'eta':'EtaRouteIntegrationTest','avoidance':'RouteAvoidanceGraphTest','coverage':'RegionalCoverageGraphTest'}[args.test]
     with tempfile.TemporaryDirectory() as temp:
         work=Path(temp)
         for name,text in STUBS.items():
             p=work/'stubs'/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text(text)
-        sources=':'.join(map(str,[root/'app/src/main/java',json_source,work/'stubs']))
+        sources=':'.join(map(str,[root/'app/src/main/java',root/'tests/java',json_source,work/'stubs']))
         subprocess.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-d',str(work/'classes'),
                         '-sourcepath',sources,str(root/('tests/java/com/drivemate/app/'+test+'.java'))],check=True)
         subprocess.run(['java','-cp',str(work/'classes'),'com.drivemate.app.'+test],check=True)

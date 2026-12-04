@@ -16,6 +16,8 @@ While parked, allow precise location and search for a place, postcode or saved d
 
 Open **Settings → Offline maps** to inspect/download the relevant areas. An installed routing area must cover both endpoints and the route between them. Downloads may require unmetered Wi-Fi and sufficient storage. If no suitable regional graph exists, internet access alone does not guarantee a route. Offline search uses available names/addresses and may miss a place that exists. File checksums verify integrity, not road legality, completeness or physical-road acceptance.
 
+If one installed covering region fails its integrity or data checks, DriveMate can try another independently verified region covering the same journey. If none works, routing fails with an error. This does not join separate regions or add geographic coverage.
+
 ## Check map freshness
 
 Open **Settings → Offline maps → Map freshness and updates**. This shows the active display release, available release, source data date when supplied, catalog publication date, last attempted/successful check and installed routing areas. Dates use UTC. **Unknown** means the date was not supplied; a recent download or publication does not prove the underlying roads are recent.
