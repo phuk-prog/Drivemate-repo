@@ -24,6 +24,14 @@ Open **Settings → Offline maps → Map freshness and updates**. This shows the
 
 **Check for updates** fetches the signed catalog only. A failed check keeps the last verified catalog and existing maps. Download display/routing updates through the existing offline map controls; a newly downloaded display release becomes active after restart. This screen does not establish road accuracy or physical driving approval.
 
+## Choose a destination with a pin
+
+While parked, **touch and hold the map** at the intended point. Review the pin and coordinates, then tap **Route here**. Cancel restores the previous destination marker. A pin is a coordinate, not a verified address, entrance or accessible road. Routing still needs an installed region that covers the journey and may end at a nearby mapped road. Check destination access.
+
+With TalkBack, use the map's **long-click action** to select its current centre. Pan the map first if needed. Destination editing is blocked during navigation, searches, route calculations, downloads or a fresh location reporting movement.
+
+You can select a pin without a GPS fix. It remains selected while the app requests a fresh position; route calculation can begin after an accepted fix arrives. Navigation still requires your separate Start action. Starting a text search or clearing navigation cancels the waiting pin request. A pending pin is held in the current screen session; it is not a persistent trip recovery feature.
+
 ## Search by voice
 
 While parked and with navigation ended, tap the microphone. Review the speech-service notice and continue, then say a place, address or postcode. DriveMate requests UK English and offline recognition; your Android speech service may still send audio to its provider. Availability and accuracy depend on that service and installed language support.

@@ -33,8 +33,21 @@ final class NativeMapView extends View {
     private boolean dragging;
     private void beginGesture(){if(!dragging){dragging=true;if(gesture!=null)gesture.run();}}
     private final ScaleGestureDetector scale;
+    private final GestureDetector pinGesture;
+    private java.util.function.Consumer<GeoMath.Point> pinDrop;
+    void setPinDrop(java.util.function.Consumer<GeoMath.Point> value){pinDrop=value;}
+    private void offerPin(float x,float y){
+        if(center==null||pinDrop==null||dragging||scale.isInProgress())return;
+        GeoMath.Point point=PinDropPolicy.ground(camera(),x,y,getWidth(),getHeight());
+        if(point!=null){if(gesture!=null)gesture.run();pinDrop.accept(point);}
+    }
     NativeMapView(Context context){
-        super(context);setContentDescription("DriveMate map");
+        super(context);setContentDescription("DriveMate map. Touch and hold to choose a destination. Accessibility long click chooses the map centre.");
+        pinGesture=new GestureDetector(context,new GestureDetector.SimpleOnGestureListener(){
+            @Override public boolean onDown(MotionEvent event){return true;}
+            @Override public void onLongPress(MotionEvent event){if(event.getPointerCount()==1)offerPin(event.getX(),event.getY());}
+        });
+        setOnLongClickListener(v->{if(center==null||pinDrop==null)return false;NativeMapProjection.Camera c=camera();offerPin(c.anchorX,c.anchorY);return true;});
         scale=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){beginGesture();setZoom(zoom+Math.log(d.getScaleFactor())/Math.log(2));return true;}
         });
@@ -324,7 +337,7 @@ final class NativeMapView extends View {
     private void dragLoad(){long now=android.os.SystemClock.uptimeMillis();if(now-dragNotifiedAt>=MapLayers.DRAG_LOAD_INTERVAL_MS&&cameraChanged!=null){dragNotifiedAt=now;cameraChanged.run();}}
     private void stopFling(){removeCallbacks(flingStep);flingVx=flingVy=0;}
     @Override public boolean onTouchEvent(android.view.MotionEvent e){
-        scale.onTouchEvent(e);if(center==null)return true;
+        pinGesture.onTouchEvent(e);scale.onTouchEvent(e);if(center==null)return true;
         if(velocity==null)velocity=VelocityTracker.obtain();velocity.addMovement(e);
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
             // The GPU thread has been moving the camera: start the gesture from where the map is on screen now.

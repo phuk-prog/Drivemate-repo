@@ -68,7 +68,7 @@ final class LocationHub {
      */
     static void useTestFeedOnly(Context context) {
         LocationHub hub = get(context);
-        synchronized (hub) { hub.unsubscribe(); testFeedOnly = true; hub.last=null; hub.lastPostedTime=Long.MIN_VALUE; }
+        synchronized (hub) { hub.unsubscribe(); testFeedOnly = true; hub.last=null; hub.lastPosted=null; }
     }
 
     /** Instrumented drive lab: exercise the same worker preparation and ordered delivery as real GPS. */
@@ -91,14 +91,19 @@ final class LocationHub {
     void attach(Sink s) {
         sink = s;
         Location fix = last;
-        if (fix != null && System.currentTimeMillis() - fix.getTime() <= REPLAY_FRESH_MS)
-            main.post(() -> { if (sink == s) s.onFix(fix); });
+        if (fresh(fix,REPLAY_FRESH_MS))
+            main.post(() -> { if (sink == s&&fresh(fix,REPLAY_FRESH_MS)) s.onFix(new Location(fix)); });
     }
 
     /** Detach the screen. Updates keep running if subscribed (a rebuilt screen re-attaches). */
     void detach(Sink s) { if (sink == s) sink = null; }
 
-    Location lastFix() { return last; }
+    Location lastFix() { Location fix=last;return fix==null?null:new Location(fix); }
+    private static LocationDeliveryPolicy.Stamp stamp(Location fix){return new LocationDeliveryPolicy.Stamp(fix.getTime(),fix.getElapsedRealtimeNanos());}
+    private static boolean fresh(Location fix,long maxAge){
+        return fix!=null&&LocationDeliveryPolicy.coordinates(fix.getLatitude(),fix.getLongitude())
+                &&LocationDeliveryPolicy.fresh(stamp(fix),System.currentTimeMillis(),android.os.SystemClock.elapsedRealtimeNanos(),maxAge);
+    }
 
     synchronized boolean subscribed() { return subscribed; }
 
@@ -111,7 +116,6 @@ final class LocationHub {
     synchronized int subscribe(boolean navigatingMode, long intervalMs, float minDistance, long networkIntervalMs) {
         if (manager == null) return 0;
         if (subscribed && navigating == navigatingMode) return flags;
-        lastPostedTime = Long.MIN_VALUE;
         if (subscribed) unsubscribe();
         if (testFeedOnly) {
             subscribed = true; navigating = navigatingMode; flags = REQUESTED | GPS;
@@ -157,27 +161,29 @@ final class LocationHub {
         flags = 0;
     }
 
-    /** Time of the last fix handed to the main thread (only touched on the location thread). */
-    private volatile long lastPostedTime = Long.MIN_VALUE;
+    /** Last delivered measurement identity; monotonic provider time survives wall-clock changes. */
+    private volatile LocationDeliveryPolicy.Stamp lastPosted;
     private final LocationListener listener = new LocationListener() {
         @Override public void onLocationChanged(Location fix) {
-            if (fix == null) return;
+            if (!fresh(fix,LocationThresholds.MAX_NAVIGATION_FIX_AGE_MS)) return;
             // Fused and GPS are both on, so the same satellite fix often arrives twice. Only a newer fix goes to the
             // main thread, which runs matching, guidance and the camera for each one.
-            if (!LocationThresholds.newer(lastPostedTime, fix.getTime())) return;
-            lastPostedTime = fix.getTime();
+            LocationDeliveryPolicy.Stamp next=stamp(fix);
+            if (!LocationDeliveryPolicy.newer(lastPosted,next)) return;
+            lastPosted=next;
             final Location snapshot = new Location(fix);
-            last = snapshot;
+            last = new Location(snapshot);
             final Sink target = target();
             if(target!=null){
                 Runnable delivery;
-                try{delivery=target.prepareFix(snapshot);}catch(RuntimeException failure){delivery=()->target.onFix(snapshot);}
+                final Location screenFix=new Location(snapshot);
+                try{delivery=target.prepareFix(screenFix);}catch(RuntimeException failure){delivery=()->target.onFix(new Location(snapshot));}
                 final Runnable ready=delivery;
-                if(target.directDelivery()){if(target()==target)ready.run();}
-                else main.post(() -> { if(target()==target)ready.run(); });
+                if(target.directDelivery()){if(target()==target&&fresh(snapshot,LocationThresholds.MAX_NAVIGATION_FIX_AGE_MS))ready.run();}
+                else main.post(() -> { if(target()==target&&fresh(snapshot,LocationThresholds.MAX_NAVIGATION_FIX_AGE_MS))ready.run(); });
             }
             final Sink trip = engine;
-            if(trip!=null&&trip!=target)trip.onFix(snapshot);
+            if(trip!=null&&trip!=target)trip.onFix(new Location(snapshot));
         }
         @Override public void onProviderDisabled(String provider) {
             main.post(() -> { Sink s = target(); if (s != null) s.onProviderDisabled(provider); });

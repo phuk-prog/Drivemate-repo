@@ -16,6 +16,7 @@ interface DriveMap {
     String engineName();
 
     void setOnUserGesture(Runnable r);
+    void setOnPinDrop(java.util.function.Consumer<GeoMath.Point> listener);
     void warmArea(GeoMath.Point p);
     boolean nightMode();
     boolean hasRenderedRoads();

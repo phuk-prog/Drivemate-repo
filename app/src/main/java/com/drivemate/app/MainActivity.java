@@ -739,6 +739,7 @@ public final class MainActivity extends Activity implements LocationListener {
         mapHost.addView(vectorMap.view(),0,new FrameLayout.LayoutParams(-1,-1));
         useLocalMap=true;autoFallback=false;
         vectorMap.setOnUserGesture(this::disengageFollowForGesture);
+        vectorMap.setOnPinDrop(this::showDroppedPin);
         vectorMap.setCamera(startupMapView.center,startupMapView.zoom,0);
         applyHighDetailPolicy();updateMapVisibility();
 
@@ -2834,6 +2835,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 && currentLocation.getTime() - fix.getTime() > 3000) return;
         updateTrack(fix);
         currentLocation = fix;
+        if(pinAwaitingFix!=null&&pinAwaitingFix==destination&&!active&&!routing){pinAwaitingFix=null;planRoute(true);}
         if(gpsRefreshRequested){gpsRefreshRequested=false;gpsHandler.removeCallbacks(gpsRefreshTimeout);resubscribeLocationForMode();}
         if (!placesWarmed) { placesWarmed = true; warmSavedPlaces(); offerUnfinishedTrip(); }
         maybePrepareRoutingArea(fix);
@@ -3115,6 +3117,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void searchDestination() {
+        pinAwaitingFix=null;
         if (!ownRouting() && apiKey.isEmpty()) {
             showKeyDialog();
             return;
@@ -3407,11 +3410,29 @@ public final class MainActivity extends Activity implements LocationListener {
         vectorMap.setNavigationDetail(active);
     }
 
-    private void selectDestination(TomTomApi.Destination selected) {
-        if (currentLocation == null || !MapStartupPolicy.freshForRouting(
-                currentLocation.getLatitude(), currentLocation.getLongitude(),
-                currentLocation.getTime(), System.currentTimeMillis(),
-                currentLocation.hasAccuracy() ? currentLocation.getAccuracy() : 101f)) {
+    private TomTomApi.Destination pinAwaitingFix;
+    private boolean canDropPin(){
+        boolean moving=currentLocation!=null&&currentLocation.hasSpeed()&&currentLocation.getSpeed()>=.5f
+                &&MapStartupPolicy.freshForRouting(currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getTime(),System.currentTimeMillis(),currentLocation.hasAccuracy()?currentLocation.getAccuracy():101f);
+        return !moving&&!active&&!routing&&!startWhenFix&&!searchPending&&!downloadingLocalPack&&!isFinishing()&&!isDestroyed();
+    }
+    private void showDroppedPin(GeoMath.Point point){
+        if(!canDropPin()){showError("Park safely, end navigation and wait for searches, route calculation or downloads before choosing a pin.");return;}
+        if(!PinDropPolicy.valid(point))return;
+        TomTomApi.Destination pin=new TomTomApi.Destination("Dropped pin",PinDropPolicy.coordinates(point),point);
+        TomTomApi.Destination previous=destination;DriveMap map=vectorMap;int generation=requestGeneration;
+        map.setDestination(point);map.setDestinationLabel("Dropped pin");map.setEntrance(null);
+        Runnable restore=()->{if(vectorMap==map&&destination==previous&&requestGeneration==generation){map.setDestination(previous==null?null:previous.point);map.setDestinationLabel(previous==null?"":previous.title);map.setEntrance(previous==null?null:previous.mainEntrance);}};
+        new AlertDialog.Builder(this).setTitle("Dropped pin")
+            .setMessage(PinDropPolicy.coordinates(point)+"\n\nThis is a map point, not a verified entrance. Routing needs a covering regional map and may stop at a nearby mapped road. Check destination access.")
+            .setPositiveButton("Route here",(dialog,which)->{if(vectorMap!=map||destination!=previous||requestGeneration!=generation)return;restore.run();if(canDropPin())selectDestination(pin,true);})
+            .setNegativeButton("Cancel",(dialog,which)->restore.run()).setOnCancelListener(dialog->restore.run()).show();
+    }
+    private void selectDestination(TomTomApi.Destination selected){selectDestination(selected,false);}
+    private void selectDestination(TomTomApi.Destination selected,boolean keepPinWithoutFix) {
+        boolean fresh=currentLocation!=null&&MapStartupPolicy.freshForRouting(
+                currentLocation.getLatitude(),currentLocation.getLongitude(),currentLocation.getTime(),System.currentTimeMillis(),currentLocation.hasAccuracy()?currentLocation.getAccuracy():101f);
+        if(!fresh&&!keepPinWithoutFix){
             // Selecting a destination must never silently use the remembered
             // startup map centre or an old system cached GPS measurement.
             requestFreshLocation();
@@ -3420,6 +3441,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         if (route != null || active) stopNavigation(false);
         setHomeVisible(false);
+        pinAwaitingFix=null;
         destination = selected;
         displayEntranceMarker(selected);
         places.addRecent(selected);
@@ -3432,6 +3454,7 @@ public final class MainActivity extends Activity implements LocationListener {
         InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null) imm.hideSoftInputFromWindow(destinationInput.getWindowToken(), 0);
         if(vectorMap!=null){vectorMap.setDestination(selected.point);vectorMap.setDestinationLabel(selected.title);}
+        if(!fresh){pinAwaitingFix=selected;requestFreshLocation();setStatus("Pin selected · waiting for fresh GPS before calculating a route");return;}
         planRoute(true);
     }
 
@@ -4426,6 +4449,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void stopNavigation(boolean arrived) {
+        pinAwaitingFix=null;
         forgetUnfinishedTrip();
         cancelCountdown();
         clearLiveIncidents();
