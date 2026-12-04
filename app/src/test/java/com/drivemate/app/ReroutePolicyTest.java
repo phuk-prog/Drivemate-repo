@@ -63,9 +63,9 @@ public class ReroutePolicyTest {
         assertTrue(ReroutePolicy.mayRequest(16_000, 0, 0, 1));
     }
 
-    @Test public void lostMatchCountsAsOffRouteAfterTwelveSecondsOfGoodGps() {
-        assertFalse(ReroutePolicy.lostMatch(1_000, 12_999, 10f, 8f, true));
-        assertTrue(ReroutePolicy.lostMatch(1_000, 13_000, 10f, 8f, true));
+    @Test public void lostMatchCountsAsOffRouteAfterFourSecondsOfGoodGps() {
+        assertFalse(ReroutePolicy.lostMatch(1_000, 4_999, 10f, 8f, true));
+        assertTrue(ReroutePolicy.lostMatch(1_000, 5_000, 10f, 8f, true));
     }
 
     @Test public void lostMatchNeedsMovingGoodGpsAndAnEarlierMatch() {

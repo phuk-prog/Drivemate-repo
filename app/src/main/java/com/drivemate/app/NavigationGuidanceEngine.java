@@ -58,8 +58,11 @@ final class NavigationGuidanceEngine {
             double previous=index>0?route.instructionOffsets[index-1]:Double.NEGATIVE_INFINITY;
             double following=index+1<route.instructions.size()?route.instructionOffsets[index+1]:Double.POSITIVE_INFINITY;
             float[] candidate=roundabout?IntelligentGuidance.roundaboutTrace(route.points,step.routeOffsetMetres,previous,following):null;
-            trace=IntelligentGuidance.traceAgrees(candidate,roundaboutDirection)?candidate:null;
-            path=java.util.Collections.unmodifiableList(new java.util.ArrayList<>(JunctionIntelligence.path(route.points,step.routeOffsetMetres,previous,following,kind)));
+            java.util.List<GeoMath.Point> full=roundabout?RoundaboutPresentation.path(route,index):java.util.Collections.emptyList();
+            float[] complete=RoundaboutPresentation.trace(full);
+            trace=complete!=null?complete:IntelligentGuidance.traceAgrees(candidate,roundaboutDirection)?candidate:null;
+            path=java.util.Collections.unmodifiableList(new java.util.ArrayList<>(full.isEmpty()
+                    ?JunctionIntelligence.path(route.points,step.routeOffsetMetres,previous,following,kind):full));
         }
     }
     Maneuver maneuver(TomTomApi.Route route,int index){

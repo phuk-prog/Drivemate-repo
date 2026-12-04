@@ -64,7 +64,8 @@ public final class ReroutePolicy {
     }
 
     /** How long the position may fail to match the route, while driving with good GPS, before it counts as off it. */
-    public static final long LOST_MATCH_MS = 12_000L;
+    public static final long LOST_MATCH_MS = 4_000L;
+    public static final long RECOVERY_TIMEOUT_MS = 15_000L;
 
     /**
      * Off the route even when it is still near some other part of it (a road beside a later stretch, a loop):
@@ -74,7 +75,7 @@ public final class ReroutePolicy {
     public static boolean lostMatch(long uncertainSinceMs, long nowMs, float speedMps, float accuracyMetres,
                                     boolean confirmedOnRouteBefore) {
         return confirmedOnRouteBefore && uncertainSinceMs > 0 && nowMs - uncertainSinceMs >= LOST_MATCH_MS
-                && Float.isFinite(speedMps) && speedMps >= 4f
+                && Float.isFinite(speedMps) && speedMps >= 3f
                 && Float.isFinite(accuracyMetres) && accuracyMetres <= 25f;
     }
 

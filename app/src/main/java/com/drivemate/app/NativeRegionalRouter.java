@@ -104,7 +104,7 @@ final class NativeRegionalRouter {
         NativeRegionPacks packs=new NativeRegionPacks(app);
         DmUnifiedRegion region;
         try{region=near==null?NativeRegionPacks.stockport(app):packs.select(near,null);}catch(IOException noRegion){return Collections.emptyList();}
-        List<JSONArray> rows=region.engine.regionalSearch(q);
+        List<JSONArray> rows=region.engine.regionalSearch(q,near);
         List<TomTomApi.Destination> out=new ArrayList<>();
         for(JSONArray row:rows){
             GeoMath.Point p=new GeoMath.Point(row.getInt(1)/1e6,row.getInt(2)/1e6);

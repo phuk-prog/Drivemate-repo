@@ -33,7 +33,6 @@ final class IntelligentGuidance {
         String road = clean(step.street);
         if ("ROUNDABOUT_EXIT".equals(step.maneuver) && exit<=0) return message.isEmpty()?"Exit roundabout":message;
         if ("↻".equals(glyph)) {
-            if (immediateExit(step, exit)) return "Keep left · 1st exit straight away";
             return exit > 0 ? "Take " + GuidanceLogic.ordinal(exit) + " exit" : roundaboutAction(step);
         }
         String highway=highwayExit(step);
@@ -65,7 +64,6 @@ final class IntelligentGuidance {
             return clean(step.message).isEmpty() ? "Follow the highlighted route" : ownWords(step.message);
         }
         String road = clean(step.street);
-        if (immediateExit(step, exit)) return "At the roundabout, keep left and take the 1st exit straight away" + (road.isEmpty() ? "" : " onto " + road);
         if (exit > 0) return "At the roundabout, take the " + GuidanceLogic.ordinal(exit) + " exit" + (road.isEmpty() ? "" : " onto " + road);
         String m=roundaboutAction(step);
         if(!road.isEmpty()&&m.startsWith("Take"))return "At the roundabout, "+m.toLowerCase(Locale.UK)+" onto "+road;

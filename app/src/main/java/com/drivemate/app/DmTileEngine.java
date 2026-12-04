@@ -457,14 +457,21 @@ public final class DmTileEngine {
         }finally{trimCache();}
     }
     /** Search one verified cell at a time, avoiding retaining the whole regional graph. */
-    synchronized List<JSONArray> regionalSearch(String query)throws Exception{
+    synchronized List<JSONArray> regionalSearch(String query)throws Exception{return regionalSearch(query,null);}
+    synchronized List<JSONArray> regionalSearch(String query,GeoMath.Point near)throws Exception{
         ArrayList<JSONArray> rows=new ArrayList<>();Set<String> seen=new HashSet<>();
         try{
             for(String k:keys()){
+                checkCancelled();
                 for(JSONArray row:search(query,Collections.singleton(k))){
                     String identity=row.optString(0)+"|"+row.optInt(1)+"|"+row.optInt(2);
                     if(seen.add(identity))rows.add(row);
                 }
+                if(near!=null)rows.sort(java.util.Comparator.comparingDouble(row->GeoMath.distance(near,
+                        new GeoMath.Point(row.optInt(1)/1e6,row.optInt(2)/1e6))));
+                while(rows.size()>20)rows.remove(rows.size()-1);
+                seen.clear();
+                for(JSONArray row:rows)seen.add(row.optString(0)+"|"+row.optInt(1)+"|"+row.optInt(2));
                 trimCache();
             }
             return rows;

@@ -61,9 +61,8 @@ final class NativeManeuvers {
                 // A roundabout split by an untagged stretch would be counted twice: no number then.
                 if(r.exit>0&&rejoinsRoundabout(ways,tags,d,r.exitWayIndex))r=new RoundaboutExits.Result(0,-1);
                 if(r.exit>0){exit=r.exit;refWay=tags.get(ways.get(r.exitWayIndex));target=road(refWay);
-                    boolean immediate=d[r.exitWayIndex]-d[i]<=IMMEDIATE_EXIT_METRES;
-                    message=immediate&&exit==1?"At the roundabout, keep left and take the 1st exit straight away"
-                            :"At the roundabout, take the "+GuidanceLogic.ordinal(exit)+" exit";}
+                    shown=overall;
+                    message="At the roundabout, take the "+GuidanceLogic.ordinal(exit)+" exit";}
             }
             else if(leaving){code="ROUNDABOUT_EXIT";message="Exit the roundabout";junction="ROUNDABOUT";}
             else if(roundabout(in)&&roundabout(out))continue;
@@ -97,10 +96,17 @@ final class NativeManeuvers {
             }
             else{
                 double measured=windowTurn(p,d,i,turn);shown=measured;
-                boolean sameRoadReversed=!target.isEmpty()&&target.equals(road(in));
+                boolean sameRoadReversed=sameRoad(in,out);
+                // A continuation of the exit road is not an additional turn. Real choices still get guidance.
+                TomTomApi.Instruction previous=result.isEmpty()?null:result.get(result.size()-1);
+                if(sameRoadReversed&&choices[i]<=1&&previous!=null&&"ROUNDABOUT_EXIT".equals(previous.maneuver)
+                        &&d[i]-previous.routeOffsetMetres<=60&&Math.abs(measured)<TurnBands.REVERSE_FROM)continue;
                 TurnBands.Band band=(Math.abs(measured)>=TurnBands.BEAR_FROM&&(choices[i]>1||!road(in).equals(target)||Math.abs(measured)>=TurnBands.REVERSE_FROM))
                         ?TurnBands.classify(measured,sameRoadReversed,choices[i]>1):null;
-                if(band!=null){code=band.code;message=band.message;}
+                if(band!=null){
+                    if(!sameRoadReversed&&band.code.startsWith("BEAR_"))band=TurnBands.turn(measured<0);
+                    code=band.code;message=band.message;
+                }
                 else if(Math.abs(measured)>=TurnBands.REVERSE_FROM){code="CONTINUE";message="Follow the highlighted route; check road signs";}
                 else if(Math.abs(measured)<TurnBands.BEAR_FROM&&details!=null&&i<details.length&&details[i]!=null&&details[i].forkLeft!=details[i].forkRight){
                     TurnBands.Band keep=TurnBands.keep(details[i].forkRight);code=keep.code;message=keep.message;
@@ -118,6 +124,11 @@ final class NativeManeuvers {
         }
         result.add(new TomTomApi.Instruction(d[d.length-1],"Arrive at your destination","DESTINATION","REGULAR",0,0,"",""));
         return Collections.unmodifiableList(result);
+    }
+    /** A source-way split can preserve a road by name or by its mapped road number. */
+    static boolean sameRoad(JSONObject a,JSONObject b){
+        String an=name(a),bn=name(b),ar=ref(a),br=ref(b);
+        return !an.isEmpty()&&an.equalsIgnoreCase(bn)||!ar.isEmpty()&&ar.equalsIgnoreCase(br);
     }
     static boolean motorway(JSONObject t){return t!=null&&"motorway".equals(t.optString("highway"));}
     static boolean slip(JSONObject t){return t!=null&&JunctionDetail.slipHighway(t.optString("highway"));}
@@ -239,10 +250,22 @@ final class NativeManeuvers {
             // The way the route is on just before the junction.
             int node=nodes[k];
             if(node<1)continue;
-            JSONObject wayTags=tags.get(ways.get(node-1));
+            int source=node-1;
+            double previous=k>0?steps.get(k-1).routeOffsetMetres:0;
+            while(source>0&&d[node]-d[source]<=150&&d[source]>previous){
+                Boolean travel=forward==null?Boolean.TRUE:source<forward.length?forward[source]:null;
+                JSONObject current=tags.get(ways.get(source)),prior=tags.get(ways.get(source-1));
+                if(!LaneTags.value(current,travel).isEmpty()||!sameRoad(current,prior)
+                        ||LaneTags.oneway(current)!=LaneTags.oneway(prior))break;
+                int nowCount=LaneTags.count(current,travel);
+                Boolean before=forward==null?Boolean.TRUE:source-1<forward.length?forward[source-1]:null;
+                int beforeCount=LaneTags.count(prior,before);
+                if(nowCount>0&&beforeCount>0&&nowCount!=beforeCount)break;
+                source--;
+            }
+            JSONObject wayTags=tags.get(ways.get(source));
             double start=Math.max(0,step.routeOffsetMetres-LANE_SECTION_METRES);
-            // Without direction data (legacy callers) the way's own direction is assumed, as before.
-            Boolean dir=forward==null?Boolean.TRUE:node-1<forward.length?forward[node-1]:null;
+            Boolean dir=forward==null?Boolean.TRUE:source<forward.length?forward[source]:null;
             long nextWay=node<ways.size()?ways.get(node):0;
             RouteIntelligence.LaneSection section=LaneTags.section(wayTags,dir,step.maneuver,turns[k],start,step.routeOffsetMetres,nextSide(steps,turns,k),nextWay);
             if(section!=null)out.add(section);

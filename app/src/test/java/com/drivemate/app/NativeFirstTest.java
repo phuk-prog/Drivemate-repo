@@ -16,6 +16,15 @@ public class NativeFirstTest {
         assertEquals("fallback",NativeFirst.choose(()->null,()->"fallback"));
         assertEquals("fallback",NativeFirst.choose(()->{throw new IOException("Missing area");},()->"fallback"));
     }
+    @Test public void cancelledLocalSearchNeverContactsProvider()throws Exception{
+        java.io.InterruptedIOException cancel = new java.io.InterruptedIOException("Cancelled");
+        try {
+            NativeFirst.choose(() -> { throw cancel; }, () -> { throw new AssertionError("Provider contacted"); });
+            fail("Cancellation was swallowed");
+        } catch (java.io.InterruptedIOException expected) {
+            assertSame(cancel, expected);
+        }
+    }
     @Test public void unavailableFallbackPreservesLocalFailure()throws Exception{
         IOException reason=new IOException("No downloaded route coverage");
         try{NativeFirst.choose(()->{throw reason;},()->null);fail();}catch(IOException e){assertSame(reason,e);}

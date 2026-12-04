@@ -37,12 +37,12 @@ public class NativeManeuversTest {
     private static JSONObject road(String name)throws Exception{return t(name);}
     private static String code(List<TomTomApi.Instruction> steps,int i){return steps.get(i).maneuver;}
 
-    @Test public void gentleBendOntoDifferentRoadIsBear()throws Exception{
+    @Test public void takingADifferentRoadUsesAnExplicitTurn()throws Exception{
         // North, then north-east (about 45 degrees right) onto another road.
         List<GeoMath.Point> points=Arrays.asList(p(53,-2),p(53.001,-2),p(53.002,-1.9985));
         Map<Long,JSONObject> tags=new HashMap<>();tags.put(1L,road("A Road"));tags.put(2L,road("B Road"));
         List<TomTomApi.Instruction> steps=NativeManeuvers.steps(points,Arrays.asList(1L,2L),tags,new int[]{0,2,0});
-        assertEquals("BEAR_RIGHT",code(steps,0));assertEquals("Bear right onto B Road",steps.get(0).message);
+        assertEquals("TURN_RIGHT",code(steps,0));assertEquals("Turn right onto B Road",steps.get(0).message);
     }
 
     @Test public void rightAngleStaysTurn()throws Exception{

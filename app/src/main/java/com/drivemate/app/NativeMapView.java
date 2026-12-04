@@ -29,12 +29,14 @@ final class NativeMapView extends View {
     long maxDrawNanos(){return drawMaxNanos;}
     private boolean night;
     private int roadsDrawn,routeDrawn,buildingsDrawn;
-    private float lastX,lastY;
+    private float lastX,lastY,downX,downY;
+    private boolean dragging;
+    private void beginGesture(){if(!dragging){dragging=true;if(gesture!=null)gesture.run();}}
     private final ScaleGestureDetector scale;
     NativeMapView(Context context){
         super(context);setContentDescription("DriveMate map");
         scale=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-            @Override public boolean onScale(ScaleGestureDetector d){setZoom(zoom+Math.log(d.getScaleFactor())/Math.log(2));return true;}
+            @Override public boolean onScale(ScaleGestureDetector d){beginGesture();setZoom(zoom+Math.log(d.getScaleFactor())/Math.log(2));return true;}
         });
     }
     void setScene(NativeMapScene value){scene=value;changed();route=new RouteRenderGeometry(value==null?Collections.emptyList():value.route);if(value!=null&&!value.route.isEmpty()){center=route.at(route.length*.4);vehicle=center;}invalidate();}
@@ -224,7 +226,7 @@ final class NativeMapView extends View {
             GpuFrame g=new GpuFrame();
             g.camera=c;g.scenes=layers;g.zoom=zoom;g.tilt=tilt;g.night=night;g.extrude=extrude&&showBuildings;g.density=getResources().getDisplayMetrics().density;
             g.route=route==null?null:route.full();g.progress=progress;g.traffic=traffic;
-            g.scene=scene;g.background=background;g.previous=previous;g.width=getWidth();g.height=getHeight();g.labelTop=labelTop;g.labelBottom=labelBottom;g.showBuildings=showBuildings;
+            g.scene=scene;g.background=background;g.previous=previous;g.width=getWidth();g.height=getHeight();g.labelTop=labelTop+(int)dp(24);g.labelBottom=labelBottom;g.showBuildings=showBuildings;
             g.overlay=overlay();
             gpu.frame(g);
             roadsDrawn=gpu.roadsDrawn();buildingsDrawn=0;
@@ -327,19 +329,27 @@ final class NativeMapView extends View {
         if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
             // The GPU thread has been moving the camera: start the gesture from where the map is on screen now.
             if(gpu!=null&&gpu.following()){double[] cam=gpu.lastCamera();if(cam!=null){center=new GeoMath.Point(cam[0],cam[1]);zoom=cam[2];bearing=cam[3];tilt=cam[4];}}
-            stopFling();lastX=e.getX();lastY=e.getY();return true;}
+            stopFling();dragging=false;downX=lastX=e.getX();downY=lastY=e.getY();return true;}
         // A second finger (pinch) or lifting one of two: restart from the remaining finger so the map never jumps.
         if(e.getActionMasked()==MotionEvent.ACTION_POINTER_DOWN||e.getActionMasked()==MotionEvent.ACTION_POINTER_UP){
             int keep=e.getActionMasked()==MotionEvent.ACTION_POINTER_UP&&e.getActionIndex()==0?1:0;lastX=e.getX(keep);lastY=e.getY(keep);return true;}
         if(e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL){
             boolean fling=false;
-            if(e.getActionMasked()==MotionEvent.ACTION_UP&&!scale.isInProgress()&&e.getPointerCount()==1){
+            if(dragging&&e.getActionMasked()==MotionEvent.ACTION_UP&&!scale.isInProgress()&&e.getPointerCount()==1){
                 velocity.computeCurrentVelocity(1000);flingVx=velocity.getXVelocity();flingVy=velocity.getYVelocity();
                 if(Math.hypot(flingVx,flingVy)>dp(350)&&tilt<.5){fling=true;flingAt=android.os.SystemClock.uptimeMillis();postOnAnimation(flingStep);}
             }
             velocity.recycle();velocity=null;
-            if(!fling&&cameraChanged!=null)cameraChanged.run();return true;}
-        if(e.getActionMasked()==MotionEvent.ACTION_MOVE){if(gesture!=null)gesture.run();float x=e.getX(),y=e.getY();if(!scale.isInProgress()&&e.getPointerCount()==1){NativeMapProjection.Camera c=camera();center=c.unproject(c.anchorX+lastX-x,c.anchorY+lastY-y);invalidate();}lastX=x;lastY=y;dragLoad();return true;}
+            if(dragging&&!fling&&cameraChanged!=null)cameraChanged.run();
+            if(!dragging&&e.getActionMasked()==MotionEvent.ACTION_UP)performClick();
+            dragging=false;return true;}
+        if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
+            float x=e.getX(),y=e.getY();
+            if(!dragging&&MapFollowPolicy.deliberateDrag(Math.hypot(x-downX,y-downY),ViewConfiguration.get(getContext()).getScaledTouchSlop()))beginGesture();
+            if(!dragging)return true;
+            if(!scale.isInProgress()&&e.getPointerCount()==1){NativeMapProjection.Camera c=camera();center=c.unproject(c.anchorX+lastX-x,c.anchorY+lastY-y);invalidate();}
+            lastX=x;lastY=y;dragLoad();return true;
+        }
         return true;
     }
 }
