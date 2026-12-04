@@ -47,7 +47,7 @@ jobs:
         run: |
           python3 tools/check_native_base.py
           python3 tools/check-action-pins.py
-          python3 -B -m unittest tools.test_route_hazard_visibility tools.test_native_first tools.test_public_replay_baseline
+          python3 -B -m unittest tools.test_route_hazard_visibility tools.test_native_first tools.test_public_replay_baseline tools.test_public_driving_instrumentation
       - name: All JVM unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Android lint

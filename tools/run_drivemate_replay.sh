@@ -8,7 +8,7 @@ adb shell pm grant com.drivemate.android.mapzoom android.permission.POST_NOTIFIC
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-adb shell am instrument -w -r -e class com.drivemate.app.DmDrivingUiLabTest com.drivemate.android.mapzoom.test/androidx.test.runner.AndroidJUnitRunner | tee navigation-lab/evidence/drivemate-ui/instrumentation.txt
+python3 tools/public_driving_instrumentation.py navigation-lab/evidence/drivemate-ui/instrumentation.txt
 grep -F 'OK (1 test)' navigation-lab/evidence/drivemate-ui/instrumentation.txt
 adb pull /sdcard/Android/data/com.drivemate.android.mapzoom/files/navigation-ui-lab navigation-lab/evidence/drivemate-ui/
 test -s navigation-lab/evidence/drivemate-ui/navigation-ui-lab/driving-ui-results.json
