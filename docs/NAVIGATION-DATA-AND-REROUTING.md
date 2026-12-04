@@ -4,6 +4,8 @@
 
 The owner reported installing only APK 2.3.14. The 2.3.14 source revision 7d7d3dd and current reviewed public main 229e4aaf both refresh the signed map catalog and update **already installed** routing areas, but do not install a missing one. The built-in regional pin list is empty; only the bundled Stockport graph is available without downloads. Display tiles do not supply the routing graph or lane instructions. A failed catalog fetch also wrote the normal twelve-hour refresh timestamp, delaying recovery after connectivity returned.
 
+RoadGuidanceSnapshot treated the actual local provider name as remote and expired local lane guidance after eight minutes. Verified local lane tags now remain available for the journey while traffic freshness remains independently bounded. A provider label without source provenance cannot bypass expiry.
+
 LaneTags also ignored directional turn:lanes and lanes counts on one-way roads. Missing or inconsistent OSM tags remain unknown; this change does not manufacture lane data or claim lane coverage everywhere. These source findings do not prove which condition occurred on the owner's phone: no device logs or journey were collected.
 
 ## Behavior
@@ -16,6 +18,6 @@ A reliable moving heading constrains the actual first graph edge as well as star
 
 ## Evidence and rollout
 
-Network-free policy checks cover forward/reverse departure, north wrapping, invalid bearings/accuracy, independent fix confirmation and cooldown. Existing lane JVM tests add directional one-way and reverse-one-way cases and reject count mismatch. The mandatory offline-routing emulator class adds a synthetic directed graph whose cheapest route initially heads backwards, plus active guidance checks for off-route, wrong-way, lost-match and fix-gap handling, plus a failed catalog fetch/retry regression with an injected offline transport. The existing runners include these tests without reducing other checks.
+Network-free policy checks cover forward/reverse departure, north wrapping, invalid bearings/accuracy, independent fix confirmation and cooldown. Existing lane JVM tests add directional one-way and reverse-one-way cases and reject count mismatch. The mandatory offline-routing emulator class adds a synthetic directed graph whose cheapest route initially heads backwards, plus active guidance checks for off-route, wrong-way, lost-match and fix-gap handling, plus a failed catalog fetch/retry regression with an injected offline transport and a nine-minute local-lane/expired-traffic case. The existing runners include these tests without reducing other checks.
 
 Local host tests pass; local Android/Gradle execution is unavailable because the Gradle distribution network is blocked. scripts/unified_preflight.py is absent, so canonical preflight is unavailable, not passed. GitHub exact-head build, security and emulator replay remain required before merge. No APK has been signed, published, installed or physical-device verified for this change. The private production-source pin and pre-sign materialization/recheck are not changed. Roll back by reverting this change; installed hash-verified maps remain usable.

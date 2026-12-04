@@ -141,4 +141,23 @@ public class DmTileEngineTest{
         assertTrue(folder.delete());assertTrue(root.delete());
     }
 
+    @Test public void verifiedLocalLanesSurviveLongJourneyButTrafficExpires() throws Exception {
+        List<GeoMath.Point> points=Arrays.asList(new GeoMath.Point(53,-1.99),new GeoMath.Point(53,-1.98));
+        RouteIntelligence.LaneSection lanes=LaneTags.section(new JSONObject().put("oneway","yes")
+            .put("turn:lanes:forward","left|through").put("lanes:forward",2),Boolean.TRUE,"TURN_LEFT",-90,0,300);
+        assertNotNull(lanes);
+        TomTomApi.Route route=new TomTomApi.Route(points,Collections.emptyList(),GeoMath.length(points),600,0,
+            Collections.singletonList(lanes),Collections.emptyList(),
+            Collections.singletonList(new RouteIntelligence.TrafficSection(100,200,60,"ROADWORKS")),NativeRegionalRouter.PROVIDER);
+        route.geometrySourceSha=NativeRegionPacks.SOURCE;
+        android.location.Location fix=new android.location.Location("gps");fix.setSpeed(10);
+        long now=route.fetchedAtMs+540000;
+        RoadGuidanceSnapshot old=RoadGuidanceSnapshot.calculate(route,fix,50,0,8,250,true,false,now);
+        assertTrue(old.confident);assertSame(lanes,old.lanes);assertNull(old.traffic);
+        assertNull(RoadGuidanceSnapshot.calculate(route,fix,50,0,80,250,true,false,now).lanes);
+        assertNull(RoadGuidanceSnapshot.calculate(route,fix,50,0,8,250,true,true,now).lanes);
+        route.geometrySourceSha="";
+        assertNull(RoadGuidanceSnapshot.calculate(route,fix,50,0,8,250,true,false,now).lanes);
+    }
+
 }
