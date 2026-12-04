@@ -17,6 +17,7 @@ public class GpsRulesTest {
     @Test public void confidenceNamesNeverTurnAnEstimateIntoAGpsFix(){
         assertEquals(GpsConfidence.State.GOOD,GpsConfidence.state(1000,5,false));
         assertEquals(GpsConfidence.State.LOW_ACCURACY,GpsConfidence.state(1000,50,false));
+        assertEquals(GpsConfidence.State.LOW_ACCURACY,GpsConfidence.state(4000,5,false));
         assertEquals(GpsConfidence.State.LOST,GpsConfidence.state(15001,5,false));
         assertEquals(GpsConfidence.State.ESTIMATED,GpsConfidence.state(Long.MAX_VALUE,5,true));
     }

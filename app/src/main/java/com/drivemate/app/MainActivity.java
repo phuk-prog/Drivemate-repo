@@ -580,6 +580,7 @@ public final class MainActivity extends Activity implements LocationListener {
         String text=GpsConfidence.label(state);
         if(state!=GpsConfidence.State.LOST&&state!=GpsConfidence.State.ESTIMATED&&Float.isFinite(accuracy))text+=" · ±"+Math.round(accuracy)+" m";
         if(state!=GpsConfidence.State.LOST)text+=satelliteSuffix();
+        if(state==GpsConfidence.State.LOW_ACCURACY&&age>3000)text+=" · last fix "+age/1000+" s ago";
         if(active&&state==GpsConfidence.State.GOOD&&!guidancePositionConfirmed)text+=" · checking road match";
         if(routing)text+=" · calculating route";
         gpsAccuracyText.setText(text);gpsAccuracyText.setContentDescription("Location status: "+text);
