@@ -24,7 +24,7 @@ public final class RouteAvoidancePolicyTest {
         check(RoutePreferences.NONE.choose(()->null,()->{fallbacks[0]++;return "fallback";}).equals("fallback"));
         check(fallbacks[0]==1);
         int[] seen=new int[SettingsGroups.TOTAL];for(SettingsGroups.Group group:SettingsGroups.GROUPS)for(int index:group.items)seen[index]++;
-        check(seen.length==40);for(int count:seen)check(count==1);
+        check(seen.length==41);for(int count:seen)check(count==1);
         check(SettingsGroups.GROUPS[3].items[0]==39);
         System.out.println("PASS "+checks+" route-avoidance and settings assertions");
     }

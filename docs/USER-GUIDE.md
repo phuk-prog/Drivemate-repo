@@ -16,6 +16,28 @@ While parked, allow precise location and search for a place, postcode or saved d
 
 Open **Settings → Offline maps** to inspect/download the relevant areas. An installed routing area must cover both endpoints and the route between them. Downloads may require unmetered Wi-Fi and sufficient storage. If no suitable regional graph exists, internet access alone does not guarantee a route. Offline search uses available names/addresses and may miss a place that exists. File checksums verify integrity, not road legality, completeness or physical-road acceptance.
 
+If one installed covering region fails its integrity or data checks, DriveMate can try another independently verified region covering the same journey. If none works, routing fails with an error. This does not join separate regions or add geographic coverage.
+
+## Check map freshness
+
+Open **Settings → Offline maps → Map freshness and updates**. This shows the active display release, available release, source data date when supplied, catalog publication date, last attempted/successful check and installed routing areas. Dates use UTC. **Unknown** means the date was not supplied; a recent download or publication does not prove the underlying roads are recent.
+
+**Check for updates** fetches the signed catalog only. A failed check keeps the last verified catalog and existing maps. Download display/routing updates through the existing offline map controls; a newly downloaded display release becomes active after restart. This screen does not establish road accuracy or physical driving approval.
+
+## Choose a destination with a pin
+
+While parked, **touch and hold the map** at the intended point. Review the pin and coordinates, then tap **Route here**. Cancel restores the previous destination marker. A pin is a coordinate, not a verified address, entrance or accessible road. Routing still needs an installed region that covers the journey and may end at a nearby mapped road. Check destination access.
+
+With TalkBack, use the map's **long-click action** to select its current centre. Pan the map first if needed. Destination editing is blocked during navigation, searches, route calculations, downloads or a fresh location reporting movement.
+
+You can select a pin without a GPS fix. It remains selected while the app requests a fresh position; route calculation can begin after an accepted fix arrives. Navigation still requires your separate Start action. Starting a text search or clearing navigation cancels the waiting pin request. A pending pin is held in the current screen session; it is not a persistent trip recovery feature.
+
+## Search by voice
+
+While parked and with navigation ended, tap the microphone. Review the speech-service notice and continue, then say a place, address or postcode. DriveMate requests UK English and offline recognition; your Android speech service may still send audio to its provider. Availability and accuracy depend on that service and installed language support.
+
+Review the recognised text and tap **Search**, or choose the intended phrase if alternatives appear. Recognition is search text, not a verified address; review the destination search results separately. Cancel leaves the current input unchanged. If no usable text is returned, the service cannot open, or permissions block it, type the destination or try again. Voice input cannot change the destination during active navigation or route calculation. It never starts navigation automatically.
+
 ## Avoid selected roads
 
 Before planning, open **Settings → Routes and traffic → Avoid roads**. Select **Motorways and motorway links**, **Ferries**, or **Mapped unpaved roads**, then **Save**. Cancel discards the choices. Clear a current preview or end navigation before changing them.
@@ -62,3 +84,7 @@ Map matching, camera and routing remain subject to physical-device and road vali
 ## Updates and releases
 
 The public app repository contains source/tests. The private release repository alone signs and distributes official APKs; the map repository publishes data. Use the certificate-verified signed release process and exact source identity documented in [repository workflow](REPOSITORY-WORKFLOW.md). A successful build or signed artifact is not proof that all endurance/device tests passed. This branch has not been packaged or published.
+
+## Understand GPS confidence
+
+The location status distinguishes **Good fix**, **Low accuracy**, **Estimated · no GPS** and **GPS lost**. A smooth marker or a satellite count does not prove the correct road is matched. An estimated position is display-only; follow road signs while the app waits to confirm a real position. The app can add another available phone positioning provider when updates stall, but this cannot create satellite reception indoors or guarantee greater accuracy.

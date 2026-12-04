@@ -23,7 +23,7 @@ final class NavigationPositionEngine {
     static FixQualityPolicy.Sample sample(Location fix){
         String provider=fix.getProvider();
         int source="fused".equals(provider)?FixQualityPolicy.SOURCE_FUSED:LocationManager.GPS_PROVIDER.equals(provider)?FixQualityPolicy.SOURCE_GPS:FixQualityPolicy.SOURCE_NETWORK;
-        return new FixQualityPolicy.Sample(fix.getLatitude(),fix.getLongitude(),fix.getTime(),fix.hasAccuracy()?fix.getAccuracy():99f,source);
+        return new FixQualityPolicy.Sample(fix.getLatitude(),fix.getLongitude(),LocationTime.sampleMillis(fix),fix.hasAccuracy()?fix.getAccuracy():99f,source);
     }
     private static GeoMath.Point point(Location fix){return new GeoMath.Point(fix.getLatitude(),fix.getLongitude());}
     private static double heading(Location fix){return fix.hasBearing()&&(!fix.hasBearingAccuracy()||fix.getBearingAccuracyDegrees()<=30)?fix.getBearing():Double.NaN;}
@@ -32,7 +32,7 @@ final class NavigationPositionEngine {
         GeoMath.Point point=point(fix);
         FixQualityPolicy.Sample sample=sample(fix);
         LocationPipeline.Prepared q=quality.prepare(sample);
-        VehicleFilter.Prepared smoothing=filter.prepare(point,fix.getTime(),sample.accuracyMetres,fix.hasSpeed()?fix.getSpeed():0f);
+        VehicleFilter.Prepared smoothing=filter.prepare(point,LocationTime.sampleMillis(fix),sample.accuracyMetres,fix.hasSpeed()?fix.getSpeed():0f);
         GeoMath.Progress progress=owner==null?null:owner.projectionIndex.project(point);
         double speed=0;
         if(owner!=null&&progress!=null&&owner.speedSections!=null)for(RouteIntelligence.SpeedSection section:owner.speedSections){
@@ -44,14 +44,14 @@ final class NavigationPositionEngine {
         return quality.offerPrepared(sample,mock,prepared==null?null:prepared.quality);
     }
     GeoMath.Point smooth(Location fix,Prepared prepared){
-        return filter.applyPrepared(point(fix),fix.getTime(),fix.hasAccuracy()?fix.getAccuracy():99f,fix.hasSpeed()?fix.getSpeed():0f,prepared==null?null:prepared.smoothing);
+        return filter.applyPrepared(point(fix),LocationTime.sampleMillis(fix),fix.hasAccuracy()?fix.getAccuracy():99f,fix.hasSpeed()?fix.getSpeed():0f,prepared==null?null:prepared.smoothing);
     }
     void installRoute(TomTomApi.Route route,TomTomApi.Destination destination){matcher=null;this.route=route;}
     void resetSmoothing(){filter.reset();}
     NavigationMatch.State match(TomTomApi.Route route,Location fix,float accuracy){
         if(matcher==null)matcher=route.initialMatcher==null?new NavigationMatch(route.points):route.initialMatcher.fork();
         GeoMath.Point point=point(fix);
-        return matcher.match(point,accuracy,fix.hasSpeed()?fix.getSpeed():0f,heading(fix),fix.getTime(),route.projectionIndex.project(point));
+        return matcher.match(point,accuracy,fix.hasSpeed()?fix.getSpeed():0f,heading(fix),LocationTime.sampleMillis(fix),route.projectionIndex.project(point));
     }
     int instruction(double[] offsets,double along,int previous){return matcher.instruction(offsets,along,previous);}
     LocationPipeline diagnostics(){return quality;}

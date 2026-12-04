@@ -84,6 +84,7 @@ final class NativeMapController implements DriveMap {
     public double[] limitMarkerOffsets(){return view.limitMarkerOffsets();}
     public String engineName(){return "DriveMate (GPU)";}
     public void setOnUserGesture(Runnable r){view.setGesture(r);}
+    public void setOnPinDrop(java.util.function.Consumer<GeoMath.Point> listener){view.setPinDrop(listener);}
     /** Pre-fetch map tiles around a place (Home, Work) in the background. */
     public void warmArea(GeoMath.Point p){
         if(disposed||p==null||navigating||!resources.optionalAllowed())return;

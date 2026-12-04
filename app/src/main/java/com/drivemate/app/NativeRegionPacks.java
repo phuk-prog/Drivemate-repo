@@ -139,18 +139,18 @@ final class NativeRegionPacks {
         return candidates(from,to).get(0);
     }
     List<DmUnifiedRegion> candidates(GeoMath.Point from,GeoMath.Point to)throws Exception{
-        List<DmUnifiedRegion> regions=new ArrayList<>();
-        if(RouteMapPolicy.insideStockport(from)&&(to==null||RouteMapPolicy.insideStockport(to)))regions.add(stockport(app));
+        List<RegionCandidates.Loader<DmUnifiedRegion>> regions=new ArrayList<>();
+        if(RouteMapPolicy.insideStockport(from)&&(to==null||RouteMapPolicy.insideStockport(to)))regions.add(()->stockport(app));
         // An independently compiled corridor pack may cover a journey that spans two
         // smaller extracts. Never splice graph fragments or guess at a boundary.
         List<Entry> choices=new ArrayList<>();
         Map<String,Entry> newest=new HashMap<>();
         for(Entry e:installedEntries()){Entry old=newest.get(e.id);if(old==null||folder(e).lastModified()>folder(old).lastModified())newest.put(e.id,e);}
         for(Entry e:newest.values())if(e.covers(from)&&(to==null||e.covers(to)))choices.add(e);
-        choices.sort(Comparator.comparingDouble(e->(e.bounds[2]-e.bounds[0])*(e.bounds[3]-e.bounds[1])));
-        for(Entry e:choices)regions.add(open(e));
-        if(!regions.isEmpty())return regions;
-        throw new IOException("No single verified downloaded region covers the journey. No external fallback.");
+        choices.sort(Comparator.comparingDouble((Entry e)->(e.bounds[2]-e.bounds[0])*(e.bounds[3]-e.bounds[1])).thenComparing(e->e.id));
+        for(Entry e:choices)regions.add(()->open(e));
+        // A corrupt manifest in one area must not hide another independently verified covering area.
+        return RegionCandidates.collect(regions,failure->failure instanceof IOException||failure instanceof JSONException);
     }
     private HttpURLConnection connect(Entry e)throws Exception{
         URL url=new URL("https://github.com/phuk-prog/Drivemate-map/releases/download/"+e.tag+"/"+e.asset);

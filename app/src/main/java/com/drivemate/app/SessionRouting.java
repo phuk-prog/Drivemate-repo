@@ -10,7 +10,7 @@ import android.net.NetworkCapabilities;
 final class SessionRouting {
     enum Kind { INSTALL, UNCERTAIN, MOVED, ALIGNMENT, OFFER_FASTER, OFFER_UNVERIFIED, NEAR_TURN, NO_SAVING }
     static final class Decision {
-        final Kind kind;final int saving;
+        final Kind kind;final int saving;final long assessedElapsed=android.os.SystemClock.elapsedRealtime();
         Decision(Kind kind,int saving){this.kind=kind;this.saving=saving;}
     }
     static TomTomApi.Route calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing)throws Exception{
@@ -43,7 +43,7 @@ final class SessionRouting {
         }
         GeoMath.Point current=fix==null?null:new GeoMath.Point(fix.getLatitude(),fix.getLongitude());
         RouteUpdatePolicy.Gate gate=RouteUpdatePolicy.gate(first,active,oldRoute!=null,fix!=null&&fix.hasAccuracy(),fix==null?0:fix.getAccuracy(),
-                fix==null?Long.MAX_VALUE:now-fix.getTime(),current==null?Double.MAX_VALUE:GeoMath.distance(current,start),off,old==null?0:old.offRouteMetres);
+                fix==null?Long.MAX_VALUE:LocationTime.ageMillis(fix),current==null?Double.MAX_VALUE:GeoMath.distance(current,start),off,old==null?0:old.offRouteMetres);
         switch(gate){
             case RETAIN_UNCERTAIN_GPS:return new Decision(Kind.UNCERTAIN,0);
             case RETAIN_GPS_MOVED:

@@ -18,6 +18,9 @@ public final class HeadingFusion {
     private boolean haveOffset;
     private long offsetAtMs = -1;
     private double lastAzimuth = Double.NaN;
+    private long sensorAtMs=-1;
+    static final long SENSOR_MAX_AGE_MS=2000;
+    public void invalidateSensor(){lastAzimuth=Double.NaN;sensorAtMs=-1;haveOffset=false;}
 
     /** Is this GPS bearing good enough to learn from? */
     public static boolean gpsBearingTrusted(boolean hasBearing, float speedMps, float bearingAccuracyDeg,
@@ -27,13 +30,15 @@ public final class HeadingFusion {
     }
 
     /** Feed the latest sensor azimuth (degrees clockwise from the phone's reference). */
-    public void onSensorAzimuth(double azimuthDeg) {
-        if (Double.isFinite(azimuthDeg)) lastAzimuth = normalise(azimuthDeg);
+    public void onSensorAzimuth(double azimuthDeg,long timeMs,int accuracy) {
+        if(!Double.isFinite(azimuthDeg)||timeMs<0||accuracy<2){invalidateSensor();return;}
+        if(sensorAtMs>=0&&timeMs<=sensorAtMs)return;
+        lastAzimuth=normalise(azimuthDeg);sensorAtMs=timeMs;
     }
 
     /** Feed a GPS bearing that passed {@link #gpsBearingTrusted}. */
     public void onTrustedGpsBearing(double bearingDeg, long timeMs) {
-        if (!Double.isFinite(bearingDeg) || !Double.isFinite(lastAzimuth)) return;
+        if (!Double.isFinite(bearingDeg) || !sensorFresh(timeMs)) return;
         double measured = signedDifference(bearingDeg, lastAzimuth);
         if (!haveOffset) {
             offsetDeg = measured;
@@ -50,12 +55,15 @@ public final class HeadingFusion {
      * offset (never learned, or older than the maximum age).
      */
     public double fusedHeading(long nowMs) {
-        if (!haveOffset || !Double.isFinite(lastAzimuth)) return Double.NaN;
+        if (!haveOffset || !sensorFresh(nowMs)||nowMs<offsetAtMs) return Double.NaN;
         if (nowMs - offsetAtMs > LocationThresholds.HEADING_OFFSET_MAX_AGE_MS) return Double.NaN;
         return normalise(lastAzimuth + offsetDeg);
     }
 
+    private boolean sensorFresh(long now){return Double.isFinite(lastAzimuth)&&sensorAtMs>=0&&now>=sensorAtMs&&now-sensorAtMs<=SENSOR_MAX_AGE_MS;}
+
     public void reset() {
+        sensorAtMs=-1;
         haveOffset = false;
         offsetAtMs = -1;
         lastAzimuth = Double.NaN;
