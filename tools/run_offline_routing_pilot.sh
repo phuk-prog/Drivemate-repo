@@ -9,6 +9,5 @@ adb shell svc wifi disable
 adb shell svc data disable
 sleep 5
 adb shell dumpsys connectivity > offline-pilot-results/connectivity.txt
-adb shell am instrument -w -r -e class com.drivemate.app.TomTomFallbackDeviceTest,com.drivemate.app.OfflineRoutingPilotTest,com.drivemate.app.PublishedRoutingManifestTest,com.drivemate.app.DmTileEngineTest,com.drivemate.app.DmNavigationSessionTest com.drivemate.android.mapzoom.test/androidx.test.runner.AndroidJUnitRunner | tee offline-pilot-results/instrumentation.txt
+python3 tools/ci_runner.py instrument --name offline-routing-pilot --class com.drivemate.app.TomTomFallbackDeviceTest,com.drivemate.app.OfflineRoutingPilotTest,com.drivemate.app.PublishedRoutingManifestTest,com.drivemate.app.DmTileEngineTest,com.drivemate.app.DmNavigationSessionTest --log offline-pilot-results/instrumentation.txt --timeout 900
 adb logcat -d -s OfflineRoutingPilot:I > offline-pilot-results/route-timings.txt
-grep -F 'OK (5 tests)' offline-pilot-results/instrumentation.txt

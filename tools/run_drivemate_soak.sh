@@ -10,5 +10,4 @@ adb shell pm grant com.drivemate.android.mapzoom android.permission.POST_NOTIFIC
 adb shell cmd connectivity airplane-mode enable
 adb shell svc wifi disable
 adb shell svc data disable
-adb shell am instrument -w -r -e class 'com.drivemate.app.DriveLabTest#twoHourNavigationSoak' com.drivemate.android.mapzoom.test/androidx.test.runner.AndroidJUnitRunner | tee navigation-soak-results/instrumentation.txt
-grep -F 'OK (1 test)' navigation-soak-results/instrumentation.txt
+python3 tools/ci_runner.py instrument --name drivemate-soak --class 'com.drivemate.app.DriveLabTest#twoHourNavigationSoak' --log navigation-soak-results/instrumentation.txt --timeout 7800

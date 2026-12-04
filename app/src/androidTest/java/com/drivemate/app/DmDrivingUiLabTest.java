@@ -18,6 +18,50 @@ import static org.junit.Assert.*;
 /** Test-only injected road fixture; exercises actual MainActivity guidance UI, not the online provider. */
 @RunWith(AndroidJUnit4.class)
 public class DmDrivingUiLabTest {
+    @Test public void incidentalMapMotionDoesNotDisengageFollow() throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();
+        onMain(ins,()->{
+            NativeMapView view=new NativeMapView(ins.getTargetContext());
+            view.setCamera(new GeoMath.Point(53,-2),17,0,0);
+            java.util.concurrent.atomic.AtomicInteger gestures=new java.util.concurrent.atomic.AtomicInteger();
+            view.setGesture(gestures::incrementAndGet);
+            long at=SystemClock.uptimeMillis();
+            float slop=android.view.ViewConfiguration.get(ins.getTargetContext()).getScaledTouchSlop();
+            int[] actions={android.view.MotionEvent.ACTION_DOWN,android.view.MotionEvent.ACTION_MOVE,android.view.MotionEvent.ACTION_UP};
+            for(int n=0;n<actions.length;n++){
+                android.view.MotionEvent event=android.view.MotionEvent.obtain(at,at+n*30,actions[n],100+n,100,0);
+                view.onTouchEvent(event);event.recycle();
+            }
+            assertEquals("An incidental touch must retain following",0,gestures.get());
+            android.view.MotionEvent down=android.view.MotionEvent.obtain(at+100,at+100,android.view.MotionEvent.ACTION_DOWN,100,100,0);
+            android.view.MotionEvent move=android.view.MotionEvent.obtain(at+100,at+200,android.view.MotionEvent.ACTION_MOVE,100+slop+20,100,0);
+            android.view.MotionEvent cancel=android.view.MotionEvent.obtain(at+100,at+250,android.view.MotionEvent.ACTION_CANCEL,100+slop+20,100,0);
+            view.onTouchEvent(down);view.onTouchEvent(move);view.onTouchEvent(cancel);
+            down.recycle();move.recycle();cancel.recycle();
+            assertEquals("A deliberate drag must disengage once",1,gestures.get());
+        });
+    }
+    @Test public void repeatedSearchActionsSubmitOnlyOnce() throws Exception {
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();Context app=ins.getTargetContext();
+        assertNull(((ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetwork());
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(app,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        java.util.concurrent.CountDownLatch release=new java.util.concurrent.CountDownLatch(1);
+        try {
+            onMain(ins,()->{
+                java.util.concurrent.ExecutorService worker=(java.util.concurrent.ExecutorService)field("suggestWorker").get(activity);
+                worker.submit(()->{try{release.await();}catch(InterruptedException cancelled){Thread.currentThread().interrupt();}});
+                android.widget.AutoCompleteTextView input=(android.widget.AutoCompleteTextView)field("destinationInput").get(activity);
+                input.setText("Synthetic address 4",false);
+                int before=field("requestGeneration").getInt(activity);
+                input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+                input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+                assertEquals(before+1,field("requestGeneration").getInt(activity));
+                assertTrue(field("searchPending").getBoolean(activity));
+            });
+        }finally{
+            ins.runOnMainSync(activity::finish);release.countDown();
+        }
+    }
     static Field field(String name)throws Exception{Field f=MainActivity.class.getDeclaredField(name);f.setAccessible(true);return f;}
     static void call(MainActivity a,String name,Class<?>[] types,Object...args)throws Exception{
         Method m=MainActivity.class.getDeclaredMethod(name,types);m.setAccessible(true);m.invoke(a,args);
