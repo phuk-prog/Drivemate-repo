@@ -1,4 +1,4 @@
-# Drivemate-app (Android, Java, Gradle 8.9 wrapper)
+# DriveMate public Android source and tests
 
 Orientation so sessions don't need to rediscover the repo. Keep this file short.
 

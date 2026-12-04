@@ -1,8 +1,7 @@
 # DriveMate 1.3.1 — Navigation polish batch
 
 This is the requested 12-item upgrade applied as one Android release to the existing
-`com.drivemate.android` application. Existing private release-signing certificate
-must be reused for in-place updates. Version code: **100301**.
+`com.drivemate.android` application. Version code: **100301**.
 
 ## Implemented changes
 
@@ -42,9 +41,8 @@ must be reused for in-place updates. Version code: **100301**.
 ## Validation and limitations
 
 GitHub CI runs GeoMath, GuidanceLogic, VehicleFilter, NavigationCamera and
-NavigationUnits JUnit tests before creating the Android debug and unsigned
-release APKs. The final user APK needs signing with the established private
-DriveMate owner signing certificate (not GitHub's transient debug key).
+NavigationUnits JUnit tests before compiling the debug application. See
+[current installation guidance](UPDATING-AND-SIGNING.md).
 
 **Not yet certified or road-tested:** REST guidance does not offer full
 map-matched road positioning. Roundabouts, junctions, GPS multipath,

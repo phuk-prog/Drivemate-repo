@@ -3,8 +3,8 @@ package com.drivemate.app;
 import java.util.List;
 
 /**
- * Online-first search and routing through TomTom when the owner has saved a key and consented. Every method returns
- * null on any failure, never throws, so callers fall back to the offline DriveMate engine.
+ * Optional TomTom fallback after DriveMate has no local result and the owner has consented. Every method returns
+ * null on any failure, never throws. Callers use NativeFirst to avoid unnecessary network requests.
  */
 final class OnlineFirst {
     private OnlineFirst() { }

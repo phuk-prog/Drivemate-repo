@@ -103,6 +103,7 @@ final class NativeMapController implements DriveMap {
     public void setNavigationDetail(boolean value){
         if(navigating==value)return;
         navigating=value;
+        view.setNavigating(value);
         // Invalidate queued preview warming before the first driving frame.
         aheadGeneration.incrementAndGet();aheadWorker.getQueue().clear();
     }
