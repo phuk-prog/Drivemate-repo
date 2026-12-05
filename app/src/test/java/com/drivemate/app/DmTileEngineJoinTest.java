@@ -23,16 +23,17 @@ public class DmTileEngineJoinTest {
     static final int[] LON = {10_000, 30_000, 50_000, 70_000, 120_000};
     static String cell(int lon) { return Math.floorDiv(LAT, 50000) + "_" + Math.floorDiv(lon, 50000); }
 
-    static JSONArray edge(long eid, int toIndex, long way, long mm) {
+    static JSONArray edge(long eid, int toIndex, long way, long mm) throws Exception {
         return new JSONArray().put(eid).put(IDS[toIndex]).put(cell(LON[toIndex])).put(way).put(mm).put(mm / 10);
     }
 
     /** A pack holding the given node indexes, each linked to its neighbours that are in {@code ways}. */
-    static Map<String, JSONObject> tiles(int[] nodes, int[][] links, long[] wayIds) {
+    static Map<String, JSONObject> tiles(int[] nodes, int[][] links, long[] wayIds) throws Exception {
         Map<String, JSONObject> out = new TreeMap<>();
         long eid = 1; // unique inside a pack, restarts at 1 in the next pack
         for (int n : nodes) {
-            JSONObject t = out.computeIfAbsent(cell(LON[n]), k -> new JSONObject().put("nodes", new JSONArray()).put("features", new JSONArray()).put("places", new JSONArray()));
+            JSONObject t = out.get(cell(LON[n]));
+            if (t == null) { t = new JSONObject().put("nodes", new JSONArray()).put("features", new JSONArray()).put("places", new JSONArray()); out.put(cell(LON[n]), t); }
             JSONArray edges = new JSONArray();
             for (int i = 0; i < links.length; i++) {
                 int a = links[i][0], b = links[i][1];
