@@ -98,8 +98,8 @@
     "DmCellPlanner",
     "LocalRoutingPack"
    ],
-   "how": "Candidate UK-wide graph (DMB1 binary cells, crossing costs) and a UK Valhalla build exist in Drivemate-map; not used for live driving.",
-   "status": "incomplete",
+   "how": "The signed daily catalog offers 537 UK region packs (original OSM node IDs, one pack per route, never spliced). A full-UK SQLite graph also passes the nationwide probe in Drivemate-map; neither is road-validated.",
+   "status": "adequate",
    "evidence": [
     {
      "kind": "unit",
@@ -111,20 +111,25 @@
     },
     {
      "kind": "ci",
-     "ref": "Drivemate-map national-candidate check failing (both encodings; start disconnected)"
+     "ref": "Drivemate-map:.github/workflows/daily-map-refresh.yml"
+    },
+    {
+     "kind": "ci",
+     "ref": "Drivemate-map:.github/workflows/verify-uk-routing.yml"
     }
    ],
    "weaknesses": [
-    "National acceptance workflow failing since 24 Nov",
-    "Long trips depend on TomTom key"
+    "A trip that crosses two region packs is not joined on the phone",
+    "Long trips beyond one pack depend on the TomTom key",
+    "Daily refresh failed on 4 Dec (fixed in Drivemate-map #59)"
    ],
    "competitor": {
     "strongest": "OsmAnd / Organic Maps",
-    "ours": "missing",
-    "basis": "No national offline routing in production"
+    "ours": "inferior",
+    "basis": "OsmAnd / Organic Maps route across regions offline; DriveMate stays inside one pack"
    },
    "better_technology": "Valhalla (already built for UK) as an offline comparator/oracle in the lab",
-   "next": "Fix candidate snapping/connectivity in Drivemate-map, then benchmark on device"
+   "next": "Join adjacent packs at shared OSM node IDs so a trip can cross a pack boundary, then replay-test it"
   },
   {
    "id": "reroute",
@@ -199,16 +204,21 @@
    "components": [
     "RoutePreferences"
    ],
-   "how": "Disabled on purpose: offline tiles carry no road class per edge, so preferences cannot be honoured.",
-   "status": "incomplete",
+   "how": "Avoid motorways, ferries and unpaved roads are applied while routing offline: each way's highway/route/surface tags come from the compiled tile (every routing way carries highway). If a tile lacks tags the route fails with an explanation rather than ignoring the preference.",
+   "status": "adequate",
    "evidence": [
     {
      "kind": "unit",
      "ref": "app/src/test/java/com/drivemate/app/RoutePreferencesTest.java"
+    },
+    {
+     "kind": "ci",
+     "ref": "Drivemate-map:tools/test_road_class_in_tiles.py"
     }
    ],
    "weaknesses": [
-    "Needs road class per edge in Drivemate-map + new pinned hash"
+    "No toll or clean-air-zone avoidance",
+    "Unknown surface is not treated as unpaved"
    ],
    "competitor": {
     "strongest": "Google Maps / TomTom GO",
@@ -216,7 +226,7 @@
     "basis": "Competitors offer avoidances"
    },
    "better_technology": "",
-   "next": "Add road class per edge to the routing data"
+   "next": "Add tolls and UK clean-air/congestion zones to the routing data"
   },
   {
    "id": "route-multistop",
