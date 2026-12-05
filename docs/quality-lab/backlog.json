@@ -423,7 +423,7 @@
     "complexity": 2,
     "risk": 1
    },
-   "why": "Measured: 7 fresh-process searches of 2,865 junctions took 6.1-6.9 s on the CI emulator; warm searches ~0.1 s; cause: each road cell is up to 24 MB of JSON (routing graph + display geometry + places) parsed into an object graph before routing. Design (needs owner approval, both repos, new pins): split packs into compact binary routing cells (DMB1, already readable by BinaryRoutingTile) and display/search cells parsed only when drawn or searched; measure cold first route and peak heap before/after on CI and a phone",
+   "why": "Measured: 7 fresh-process searches of 2,865 junctions took 6.1-6.9 s on the CI emulator; warm searches ~0.1 s; cause: each road cell is up to 24 MB of JSON (routing graph + display geometry + places) parsed into an object graph before routing. Design (needs owner approval, both repos, new pins): split packs into compact binary routing cells (DMB1, already readable by BinaryRoutingTile) and display/search cells parsed only when drawn or searched; measure cold first route and peak heap before/after on CI and a phone Reproduced off-device 5 Dec 2026 on real pack uk-14-09-0 (Leicester, JSON tiles, server JVM): a 4.6 km cold route takes 2.5-3 s, tile loading 0.6 s of it, profile dominated by org.json tokenising; the same route ran out of heap at 256 MB. Region packs need features and tags, so DMB1 (routing-only) alone cannot replace them: the split routing/display cells above remain the fix.",
    "acceptance_test": "Cold first route under 2 s on the CI emulator (3-run median) without raising peak heap",
    "status": "open",
    "refs": [

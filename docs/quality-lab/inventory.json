@@ -98,7 +98,7 @@
     "DmCellPlanner",
     "LocalRoutingPack"
    ],
-   "how": "The signed daily catalog offers 537 UK region packs (original OSM node IDs, one pack per route, never spliced). A full-UK SQLite graph also passes the nationwide probe in Drivemate-map; neither is road-validated.",
+   "how": "The signed daily catalog offers 537 UK region packs (original OSM node IDs, one pack per route, never spliced). A full-UK SQLite graph also passes the nationwide probe in Drivemate-map; neither is road-validated. A trip across neighbouring region packs of one OSM source is searched over their verified join (DmTileEngine.join, at most 3 packs); the corridor packs download on Wi-Fi.",
    "status": "adequate",
    "evidence": [
     {
@@ -116,20 +116,28 @@
     {
      "kind": "ci",
      "ref": "Drivemate-map:.github/workflows/verify-uk-routing.yml"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/DmTileEngineJoinTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/NativeRegionPacksChainTest.java"
     }
    ],
    "weaknesses": [
-    "A trip that crosses two region packs is not joined on the phone",
-    "Long trips beyond one pack depend on the TomTom key",
-    "Daily refresh failed on 4 Dec (fixed in Drivemate-map #59)"
+    "Cross-pack routing is simulation-verified on synthetic packs only; not yet exercised on two real adjacent packs or a device",
+    "A journey with both ends in one pack whose best route leaves it is not joined",
+    "Long trips beyond installed packs depend on the TomTom key"
    ],
    "competitor": {
     "strongest": "OsmAnd / Organic Maps",
-    "ours": "inferior",
-    "basis": "OsmAnd / Organic Maps route across regions offline; DriveMate stays inside one pack"
+    "ours": "insufficient-evidence",
+    "basis": "Neighbouring installed packs now join for offline cross-border routes; simulation-verified, not road-validated"
    },
    "better_technology": "Valhalla (already built for UK) as an offline comparator/oracle in the lab",
-   "next": "Join adjacent packs at shared OSM node IDs so a trip can cross a pack boundary, then replay-test it"
+   "next": "Replay-test a join of two real adjacent packs (e.g. uk-14-09-0 with its neighbour) and extend joining to the leave-and-return case"
   },
   {
    "id": "reroute",
@@ -1208,7 +1216,7 @@
    ],
    "weaknesses": [
     "Main screen only (settings, guidance and dialogs not yet audited)",
-    "Header 'UK NAV \u00b7 version' text 10 sp (owner decision with header size, B20)",
+    "Header 'UK NAV · version' text 10 sp (owner decision with header size, B20)",
     "No colour-contrast measurement yet"
    ],
    "competitor": {
