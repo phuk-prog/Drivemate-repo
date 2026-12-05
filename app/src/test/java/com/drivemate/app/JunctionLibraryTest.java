@@ -50,7 +50,7 @@ public class JunctionLibraryTest {
 
     @Test public void everyScenarioSpeaksItsExpectedSequence() throws Exception {
         JSONArray index = new JSONArray(new String(readBytes("/junctions/index.json"), "UTF-8"));
-        assertTrue(index.length() >= 5);
+        assertTrue(index.length() >= 6);
         for (int s = 0; s < index.length(); s++) {
             JSONObject f = read(index.getString(s));
             JSONArray expected = f.getJSONArray("expected");
@@ -61,6 +61,41 @@ public class JunctionLibraryTest {
                 assertEquals(f.getString("id") + " #" + i + " wording", expected.getJSONObject(i).getString("message"), got.get(i).message);
             }
         }
+    }
+
+    /** Lane sections along the route as "LEFT* STRAIGHT STRAIGHT" (* = recommended, ! = preferred). */
+    static List<String> laneText(JSONObject f) throws Exception {
+        List<GeoMath.Point> pts = new ArrayList<>();
+        JSONArray p = f.getJSONArray("points");
+        for (int i = 0; i < p.length(); i++) pts.add(new GeoMath.Point(p.getJSONArray(i).getDouble(0), p.getJSONArray(i).getDouble(1)));
+        List<Long> ways = new ArrayList<>();
+        JSONArray w = f.getJSONArray("ways");
+        for (int i = 0; i < w.length(); i++) ways.add(w.getLong(i));
+        Map<Long, JSONObject> tags = new HashMap<>();
+        JSONObject t = f.getJSONObject("tags");
+        for (Iterator<String> k = t.keys(); k.hasNext();) { String s = k.next(); tags.put(Long.parseLong(s), t.getJSONObject(s)); }
+        List<String> out = new ArrayList<>();
+        for (RouteIntelligence.LaneSection ls : NativeManeuvers.lanes(pts, ways, tags, run(f))) {
+            StringBuilder b = new StringBuilder();
+            for (RouteIntelligence.Lane l : ls.lanes) b.append(b.length() == 0 ? "" : " ").append(l.direction).append(l.recommended ? "*" : "").append(l.preferred ? "!" : "");
+            out.add(b.toString());
+        }
+        return out;
+    }
+
+    /** Lane advice is exactly what the mapped turn:lanes tags support, and none where there are no tags. */
+    @Test public void laneAdviceFollowsTheMappedLanesOnly() throws Exception {
+        JSONArray index = new JSONArray(new String(readBytes("/junctions/index.json"), "UTF-8"));
+        int checked = 0;
+        for (int s = 0; s < index.length(); s++) {
+            JSONObject f = read(index.getString(s));
+            List<String> want = new ArrayList<>();
+            JSONArray e = f.optJSONArray("expected_lanes");
+            if (e != null) for (int i = 0; i < e.length(); i++) want.add(e.getString(i));
+            assertEquals(f.getString("id") + " lanes", want, laneText(f));
+            if (!want.isEmpty()) checked++;
+        }
+        assertTrue("at least one scenario must carry lane advice", checked >= 1);
     }
 
     @Test public void everyScenarioNamesItsSourceAndDate() throws Exception {

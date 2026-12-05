@@ -172,11 +172,11 @@
    ],
    "runs_in": "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java; app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
    "verified": {
-    "by": "display benchmark",
-    "date": "2026-11-30",
-    "source": "Route gate and road counts pass (run 46525452929)"
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
    },
-   "verification_note": "Display verified by benchmark; guidance sequence is data-derived (JunctionLibraryTest), not yet driven",
+   "verification_note": "Display verified by benchmark; guidance sequence is data-derived (JunctionLibraryTest), not yet driven \u2014 simulation-verified, not road-validated",
    "history": [],
    "competitor": null,
    "app_version": "main"
@@ -264,8 +264,12 @@
    "expected_timing": "SpeechTimingTest budgets",
    "known_failures": [],
    "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
-   "verified": null,
-   "verification_note": "Data-derived; found and fixed a slip-road naming defect",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated); found and fixed a slip-road naming defect",
    "history": [],
    "competitor": null,
    "app_version": "main"
@@ -292,8 +296,12 @@
     "Position-matching on parallel carriageways is measured separately: ParallelRoadMatchTest and HmmParallelRoadComparisonTest (B05)"
    ],
    "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
-   "verified": null,
-   "verification_note": "Wording is data-derived; GPS-trace matching for parallel roads uses synthetic traces, no recorded drive yet",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Wording is data-derived; GPS-trace matching for parallel roads uses synthetic traces, no recorded drive yet \u2014 simulation-verified, not road-validated",
    "history": [],
    "competitor": null,
    "app_version": "main"
@@ -320,8 +328,12 @@
     "Third roundabout has no exit number (unclassified adjoining exit); lane-specific advice not covered"
    ],
    "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
-   "verified": null,
-   "verification_note": "Data-derived; lane-specific exits still need a verified lane layout source",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated); lane-specific exits still need a verified lane layout source",
    "history": [],
    "competitor": null,
    "app_version": "main"
@@ -346,8 +358,46 @@
    "expected_timing": "SpeechTimingTest budgets",
    "known_failures": [],
    "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
-   "verified": null,
-   "verification_note": "Data-derived; found and fixed a motorway-ends wording defect",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated); found and fixed a motorway-ends wording defect",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "LANE-01",
+   "title": "Mapped three-lane approach before a left turn (A560 Altrincham Road, Manchester)",
+   "kind": "lane-guidance",
+   "location": {
+    "fixture": "app/src/test/resources/junctions/LANE-01.json"
+   },
+   "data_source": {
+    "name": "OpenStreetMap API 0.6 map call (fixture app/src/test/resources/junctions/LANE-01.json)",
+    "date": "2026-12-05",
+    "licence": "ODbL"
+   },
+   "expected_behaviour": [
+    "Lane advice shows left|through|through with the left lane recommended for the left turn"
+   ],
+   "expected_lanes": [
+    "LEFT* STRAIGHT STRAIGHT"
+   ],
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [
+    "Lane advice exists only where OSM has turn:lanes"
+   ],
+   "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM turn:lanes tag routed through NativeManeuvers.lanes; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated)",
    "history": [],
    "competitor": null,
    "app_version": "main"

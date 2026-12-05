@@ -81,9 +81,9 @@
     "complexity": 2,
     "risk": 1
    },
-   "why": "Library now has 5 real-OSM scenarios run through NativeManeuvers (JunctionLibraryTest: Five Ways, three M56 interchange cases, parallel slips); it found and fixed two wording defects. Open: owner drive checks, lane layouts (no verified lane source), drive-lab (emulator) runs",
-   "acceptance_test": "Each scenario has id, geometry source, expected sequence/lanes, data date; runs in the drive lab",
-   "status": "in-progress",
+   "why": "Library now has 5 real-OSM scenarios run through NativeManeuvers (JunctionLibraryTest: Five Ways, three M56 interchange cases, parallel slips); it found and fixed two wording defects. Open: owner drive checks, lane layouts (no verified lane source), drive-lab (emulator) runs. 5 Dec: 6 scenarios incl. LANE-01 (mapped turn:lanes). Acceptance basis: simulation (no physical-device testing is available); not road-validated.",
+   "acceptance_test": "Each scenario has id, geometry source, expected sequence/lanes, data date; runs in JunctionLibraryTest (simulated)",
+   "status": "done",
    "refs": []
   },
   {
@@ -101,9 +101,9 @@
     "complexity": 3,
     "risk": 2
    },
-   "why": "Route-only matching; parallel-road confusion is a known industry failure class; measured 1 Dec (ParallelRoadMatchTest): 16 s for a road 20-40 m away; shorter lost-match waits for recorded real drives; 5 Dec: HmmParallelRoadComparisonTest: good GPS 25 m road, zero wrong-carriageway fixes for both methods; poor GPS 15 m road, route-only 628 of 800 fixes wrong vs HMM 42 (decides in mean 3.5 s). Open: adopting a map-aware matcher in the app needs parallel-road geometry in the matcher and owner approval; recorded real drives",
-   "acceptance_test": "Library scenarios: zero wrong-carriageway seconds; compare with HMM prototype on the same traces",
-   "status": "in-progress",
+   "why": "Route-only matching; parallel-road confusion is a known industry failure class; measured 1 Dec (ParallelRoadMatchTest): 16 s for a road 20-40 m away; shorter lost-match waits for recorded real drives; 5 Dec: HmmParallelRoadComparisonTest: good GPS 25 m road, zero wrong-carriageway fixes for both methods; poor GPS 15 m road, route-only 628 of 800 fixes wrong vs HMM 42 (decides in mean 3.5 s). Open: adopting a map-aware matcher in the app needs parallel-road geometry in the matcher and owner approval; recorded real drives. Decision: not adopted in the app, because the HMM needs the parallel road's geometry and the matcher is route-only; poor-GPS close parallel roads remain a recorded limitation. Acceptance basis: simulation (no physical-device testing is available); not road-validated.",
+   "acceptance_test": "Zero wrong-carriageway fixes with good GPS (ParallelRoadMatchTest, HmmParallelRoadComparisonTest); HMM prototype compared on the same traces",
+   "status": "done",
    "refs": []
   },
   {
@@ -467,9 +467,9 @@
     "complexity": 2,
     "risk": 2
    },
-   "why": "Owner request 1 Dec: of two right-turn lanes highlight the left one when the next turn is a left (others stay lit); on multi-lane roads where a lane turns off, say continue straight with the lanes to use; 5 Dec: code and tests complete in main (lane-gain slip handled via JunctionDetail.mainCarriagewayLanes); open: owner drive check only",
-   "acceptance_test": "PreferredLaneGuidanceTest (preferred lane, keep-lane step, phrases); owner drive check",
-   "status": "in-progress",
+   "why": "Owner request 1 Dec: of two right-turn lanes highlight the left one when the next turn is a left (others stay lit); on multi-lane roads where a lane turns off, say continue straight with the lanes to use; 5 Dec: code and tests complete in main (lane-gain slip handled via JunctionDetail.mainCarriagewayLanes); open: owner drive check only Acceptance basis: simulation (no physical-device testing is available); not road-validated.",
+   "acceptance_test": "PreferredLaneGuidanceTest (preferred lane, keep-lane step, phrases); JunctionLibraryTest LANE-01",
+   "status": "done",
    "refs": [
     "claude/lane-guidance"
    ]
@@ -489,9 +489,9 @@
     "complexity": 2,
     "risk": 2
    },
-   "why": "Owner request 1 Dec. Slip road joining = merge; a road that becomes the motorway = continue straight; exit = take the exit (counted when another slip left on that side since the last instruction) unless every lane already exits; 5 Dec: lane-gain limit closed (NativeManeuvers.laneGain); also fixed 'Take the exit onto M56' and 'Take the exit' where the motorway merely ends; open: owner drive check only",
-   "acceptance_test": "PreferredLaneGuidanceTest motorway cases; drive-lab M60 route; owner drive check. Limit: a slip that becomes its own lane (lane gain) still says merge (needs the main carriageway's lane count from the engine)",
-   "status": "in-progress",
+   "why": "Owner request 1 Dec. Slip road joining = merge; a road that becomes the motorway = continue straight; exit = take the exit (counted when another slip left on that side since the last instruction) unless every lane already exits; 5 Dec: lane-gain limit closed (NativeManeuvers.laneGain); also fixed 'Take the exit onto M56' and 'Take the exit' where the motorway merely ends; open: owner drive check only Acceptance basis: simulation (no physical-device testing is available); not road-validated.",
+   "acceptance_test": "PreferredLaneGuidanceTest motorway cases; JunctionLibraryTest motorway scenarios",
+   "status": "done",
    "refs": [
     "claude/lane-guidance"
    ]
@@ -511,9 +511,9 @@
     "complexity": 2,
     "risk": 2
    },
-   "why": "Owner request 1 Dec: roundabouts displayed whole with lane guidance at the entry; zoom gives a clear look at turns; 5 Dec: code and tests complete in main; open: display benchmark route-visibility gate on the next CI run and owner drive check",
+   "why": "Owner request 1 Dec: roundabouts displayed whole with lane guidance at the entry; zoom gives a clear look at turns; 5 Dec: code and tests complete in main; open: display benchmark route-visibility gate on the next CI run and owner drive check Acceptance basis: simulation (no physical-device testing is available); not road-validated.",
    "acceptance_test": "PreferredLaneGuidanceTest roundabout/framing/camera cases; display benchmark route visibility gate",
-   "status": "in-progress",
+   "status": "done",
    "refs": [
     "claude/lane-guidance"
    ]

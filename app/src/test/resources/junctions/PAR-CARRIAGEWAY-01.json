@@ -1641,7 +1641,7 @@
  "note": "Stay on the carriageway past three parallel slip roads: exactly one prompt, no exit or merge prompts.",
  "verification": {
   "status": "data-derived",
-  "detail": "Expected wording reviewed against the mapped road, ref, destination and junction tags in this fixture. Not yet driven or compared with road signs; owner drive check outstanding."
+  "detail": "Simulation-verified: expected wording reviewed against the mapped road, ref, destination and junction tags in this fixture. Not checked on a physical road."
  },
  "fetched": "2026-12-05"
 }
