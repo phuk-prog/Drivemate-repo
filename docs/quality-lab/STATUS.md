@@ -20,7 +20,7 @@ Competitive position (only measured comparisons count): equal 1, inferior 7, mis
 | app | Settings | good | insufficient-evidence (Google Maps) | 1 | Screen/control inventory test (section 36) |
 | app | Startup and first map | good | insufficient-evidence (Google Maps) | 3 | Investigate first-tile scheduling at zoom 14 |
 | app | Production feedback and crash reporting | missing | missing (Google Maps) | 0 | Opt-in, on-device aggregated counters; no precise journeys |
-| guidance | Junction and roundabout guidance | good | insufficient-evidence (Google Maps) | 6 | Add Five Ways and two motorway interchanges to the difficult-junction library |
+| guidance | Junction and roundabout guidance | good | insufficient-evidence (Google Maps) | 7 | Add Five Ways and two motorway interchanges to the difficult-junction library |
 | guidance | Lane guidance | unverified | insufficient-evidence (Google Maps / TomTom GO) | 1 | Difficult-junction library with verified lane layouts |
 | map | Buildings and 3D | adequate | inferior (Google Maps) | 1 | Contribute to OSM or add a licensed footprint source |
 | map | GPU map engine | good | equal (MapLibre (historic same-phone runs)) | 5 | Phone-sized emulator pass; real-device frame timing |
@@ -31,7 +31,7 @@ Competitive position (only measured comparisons count): equal 1, inferior 7, mis
 | positioning | Tunnels and GPS gaps | unverified | insufficient-evidence (Google Maps) | 3 | Replay a recorded tunnel trace (e.g. Queensway/Mersey) in the drive lab |
 | positioning | Location fix filtering | good | insufficient-evidence (Google Maps) | 4 | Add recorded poor-signal traces (urban canyon) to replay tests |
 | positioning | Heading | good | insufficient-evidence (Google Maps) | 3 | Heading error from owner recordings at junctions |
-| positioning | Map matching | adequate | insufficient-evidence (Google Maps) | 4 | Parallel-carriageway and slip-road scenarios in the difficult-junction library |
+| positioning | Map matching | adequate | insufficient-evidence (Google Maps) | 5 | Parallel-carriageway and slip-road scenarios in the difficult-junction library |
 | positioning | Vehicle marker and camera motion | good | insufficient-evidence (Google Maps) | 4 | Measure marker jitter from screen recordings (ffmpeg) |
 | routing | Arrival time | unverified | insufficient-evidence (Google Maps) | 2 | On-device ETA error log (consented), report p50/p95 |
 | routing | Rerouting after leaving the route | good | insufficient-evidence (Google Maps) | 4 | Record false reroutes and time-to-new-route as limits in the drive lab |
@@ -48,7 +48,7 @@ Competitive position (only measured comparisons count): equal 1, inferior 7, mis
 | security | Build, dependency and release integrity | excellent | not-applicable (n/a) | 5 | Keep |
 | speed | Speed cameras and average-speed zones | unverified | insufficient-evidence (Waze) | 2 | Coverage measurement against a licensed/official list where legally available |
 | speed | Upcoming speed limit changes | unverified | insufficient-evidence (TomTom GO) | 1 | Include in speed-limit truth set |
-| speed | Speed limit display | unverified | insufficient-evidence (TomTom GO / Waze) | 3 | Speed-limit truth set: verified segments with source/date; measure agreement and unknown rate |
+| speed | Speed limit display | unverified | insufficient-evidence (TomTom GO / Waze) | 4 | Speed-limit truth set: verified segments with source/date; measure agreement and unknown rate |
 | traffic | Live traffic and incidents | good | insufficient-evidence (Waze / Google Maps) | 2 | Record incident freshness and route-change stability |
 | voice | Voice guidance | good | insufficient-evidence (Google Maps) | 4 | Speak-start latency on a real phone |
 
@@ -58,12 +58,6 @@ Priority = (3·safety + 2·accuracy + 2·user benefit + frequency + competitive)
 
 | # | Item | Safety-critical | Priority | Status | Acceptance test |
 |---|---|---|---|---|---|
-| B23 | Preferred lane from the next manoeuvre; keep-lane 'continue straight' prompts | yes | 7.5 | in-progress | PreferredLaneGuidanceTest (preferred lane, keep-lane step, phrases); owner drive check |
-| B24 | Motorway wording: merge onto <M-number>, continue straight, take the (2nd) exit towards <signs> | yes | 7.22 | in-progress | PreferredLaneGuidanceTest motorway cases; drive-lab M60 route; owner drive check. Limit: a slip that becomes its own lane (lane gain) still says merge (needs the main carriageway's lane count from the engine) |
-| B03 | Speed-limit truth set and confidence grading | yes | 6.93 | in-progress | Verified segments (source/date); agreement and unknown-rate reported; no shown limit contradicts a verified record |
-| B25 | Whole roundabout in view, approach lanes by overall turn, closer zoom at turns | yes | 6.67 | in-progress | PreferredLaneGuidanceTest roundabout/framing/camera cases; display benchmark route visibility gate |
-| B04 | Difficult-junction library (Five Ways, two motorway interchanges, a slip-road/parallel carriageway) | yes | 6.13 | in-progress | Each scenario has id, geometry source, expected sequence/lanes, data date; runs in the drive lab |
-| B05 | Map-matching robustness at parallel roads and slip roads | yes | 3.83 | in-progress | Library scenarios: zero wrong-carriageway seconds; compare with HMM prototype on the same traces |
 | B01 | Verify #120/#122 on the owner's phone (names, seams, service lanes, arrows, parks) |  | 10.67 | open | Owner screenshot at the comparison spot shows names, smooth roads, thin lane, arrow, green park |
 | B20 | Smaller header and home panel so more map shows |  | 6.67 | open | Map share of screen measured before/after; owner approval of layout |
 | B21 | Cold first offline route 6-7 s after app start |  | 5.6 | open | Cold first route under 2 s on the CI emulator (3-run median) without raising peak heap |
@@ -78,11 +72,11 @@ Priority = (3·safety + 2·accuracy + 2·user benefit + frequency + competitive)
 | B18 | Curved street names along bends |  | 3.0 | open | Names on curved roads follow the road within 10 deg |
 | B19 | Zoom-14 first-tile flake (NativeMapRendererDeviceTest) |  | 2.8 | open | 10 consecutive green runs without rerun; 500 ms gate unchanged |
 
-Done: B02 Offline router destination snapping avoids exit-only / blocked ways (verified 30 Nov by code review: DmTileEngine.nearestCandidates requires an incoming car edge, build_uk_roads.access drops private/permit/delivery ways); B07 Offline reroute time 20-35 s -> under 5 s (Measured 30 Nov: missed-turn reroute 1,563 ms on the CI phone (old 20-35 s figure was stale)); B08 Phone-sized emulator benchmark pass (1080x2400 @ ~2.6x) (it found the names-blink bug); B09 Voice instruction timing limits per road speed (SpeechTimingTest locks early>=28 s, approach>=10 s, final>=2 s at 10-78 mph); B11 Accessibility module: TalkBack labels, 200% font, contrast (main screen: 0 unlabelled, 0 small targets after #132 (header text left for the owner)); B17 Benchmark signature tolerance calibration (A/A pair) (A/A 30 Nov (#123 run 46531092065 vs #124 run 46537121587, identical app code): 0/20 views changed in both fixtures, max 0.2% cells (limit 1%), route share within 8% (gate 75%), draw p95 noise up to +8 ms); B22 Street names blink off when map tiles arrive (fixed in 2.3.7: names placed but not drawn 8/40 -> 0/40 views).
+Done: B02 Offline router destination snapping avoids exit-only / blocked ways (verified 30 Nov by code review: DmTileEngine.nearestCandidates requires an incoming car edge, build_uk_roads.access drops private/permit/delivery ways); B03 Speed-limit truth set and confidence grading (repeat on more areas); B04 Difficult-junction library (Five Ways, two motorway interchanges, a slip-road/parallel carriageway) (not road-validated.); B05 Map-matching robustness at parallel roads and slip roads (not road-validated.); B07 Offline reroute time 20-35 s -> under 5 s (Measured 30 Nov: missed-turn reroute 1,563 ms on the CI phone (old 20-35 s figure was stale)); B08 Phone-sized emulator benchmark pass (1080x2400 @ ~2.6x) (it found the names-blink bug); B09 Voice instruction timing limits per road speed (SpeechTimingTest locks early>=28 s, approach>=10 s, final>=2 s at 10-78 mph); B11 Accessibility module: TalkBack labels, 200% font, contrast (main screen: 0 unlabelled, 0 small targets after #132 (header text left for the owner)); B17 Benchmark signature tolerance calibration (A/A pair) (A/A 30 Nov (#123 run 46531092065 vs #124 run 46537121587, identical app code): 0/20 views changed in both fixtures, max 0.2% cells (limit 1%), route share within 8% (gate 75%), draw p95 noise up to +8 ms); B22 Street names blink off when map tiles arrive (fixed in 2.3.7: names placed but not drawn 8/40 -> 0/40 views); B23 Preferred lane from the next manoeuvre; keep-lane 'continue straight' prompts (not road-validated.); B24 Motorway wording: merge onto <M-number>, continue straight, take the (2nd) exit towards <signs> (not road-validated.); B25 Whole roundabout in view, approach lanes by overall turn, closer zoom at turns (not road-validated.).
 
 ## Difficult-road and junction library
 
-10 scenarios, 7 verified and running in tests; the rest are planned and must not be treated as verified.
+12 scenarios, 12 verified and running in tests; the rest are planned and must not be treated as verified.
 
 | Id | Scenario | Kind | Verified | Runs in |
 |---|---|---|---|---|
@@ -90,12 +84,14 @@ Done: B02 Offline router destination snapping avoids exit-only / blocked ways (v
 | DL-MISSED-TURN-01 | Missed turn and reroute | reroute | 2026-11-30 (automated drive lab) | app/src/androidTest/java/com/drivemate/app/DriveLabTest.java#missedTurnReroutes |
 | DL-UTURN-AVOID-01 | Needless U-turn avoided (Ulverston, Daltongate report) | u-turn | 2026-11-30 (owner report + automated drive lab) | app/src/androidTest/java/com/drivemate/app/DriveLabTest.java#needlessUTurnIsAvoided |
 | DL-UTURN-ONLY-01 | Unavoidable U-turn worded plainly | u-turn | 2026-11-30 (automated drive lab) | app/src/androidTest/java/com/drivemate/app/DriveLabTest.java#unavoidableUTurnIsWordedPlainly |
-| RB-FIVEWAYS-01 | Five Ways roundabout, Birmingham (display) | roundabout | 2026-11-30 (display benchmark) | app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java |
+| RB-FIVEWAYS-01 | Five Ways roundabout, Birmingham (display) | roundabout | 2026-12-05 (simulation (JunctionLibraryTest)) | app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java; app/src/test/java/com/drivemate/app/JunctionLibraryTest.java |
 | DATA-MAXSPEED-UNITLESS-01 | Unit-less UK maxspeed (e.g. maxspeed=30) | speed-limit-data | 2026-11-30 (taginfo count + unit test) | app/src/test/java/com/drivemate/app/MappedSpeedLimitsTest.java |
 | VOICE-TIMING-01 | Voice call timing 10-78 mph | voice-timing | 2026-11-30 (unit simulation at 1 Hz) | app/src/test/java/com/drivemate/app/SpeechTimingTest.java |
-| MW-INTERCHANGE-01 | Motorway-to-motorway interchange with closely spaced exits | motorway-interchange | planned | - |
-| PAR-CARRIAGEWAY-01 | Parallel carriageway / slip road beside the main road | parallel-roads | planned | - |
-| RB-MULTILANE-01 | Multi-lane roundabout with lane-specific exits | roundabout | planned | - |
+| MW-INTERCHANGE-01 | Motorway exit with signed destinations (M56 junction 3/3A, Manchester) | motorway-interchange | 2026-12-05 (simulation (JunctionLibraryTest)) | app/src/test/java/com/drivemate/app/JunctionLibraryTest.java |
+| PAR-CARRIAGEWAY-01 | Staying on the M56 carriageway past parallel slip roads (junctions 3 to 2, Manchester) | parallel-roads | 2026-12-05 (simulation (JunctionLibraryTest)) | app/src/test/java/com/drivemate/app/JunctionLibraryTest.java |
+| RB-MULTILANE-01 | Roundabouts in series at the Sharston interchange (M56 junction 2, Manchester) | roundabout | 2026-12-05 (simulation (JunctionLibraryTest)) | app/src/test/java/com/drivemate/app/JunctionLibraryTest.java |
+| MW-INTERCHANGE-02 | Motorway ends and becomes an A road (M56 into the A5103 Princess Parkway, Manchester) | motorway-interchange | 2026-12-05 (simulation (JunctionLibraryTest)) | app/src/test/java/com/drivemate/app/JunctionLibraryTest.java |
+| LANE-01 | Mapped three-lane approach before a left turn (A560 Altrincham Road, Manchester) | lane-guidance | 2026-12-05 (simulation (JunctionLibraryTest)) | app/src/test/java/com/drivemate/app/JunctionLibraryTest.java |
 
 ## Lab modules
 

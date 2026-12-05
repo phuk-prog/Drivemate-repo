@@ -433,6 +433,10 @@
     {
      "kind": "unit",
      "ref": "app/src/test/java/com/drivemate/app/ParallelRoadMatchTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/HmmParallelRoadComparisonTest.java"
     }
    ],
    "weaknesses": [
@@ -513,6 +517,10 @@
     {
      "kind": "unit",
      "ref": "app/src/test/java/com/drivemate/app/MappedSpeedLimitsTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "tools/test_speed_truth_set.py"
     }
    ],
    "weaknesses": [
@@ -654,6 +662,10 @@
     {
      "kind": "device",
      "ref": "app/src/androidTest/java/com/drivemate/app/DriveLabTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java"
     }
    ],
    "weaknesses": [

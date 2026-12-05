@@ -152,33 +152,31 @@
    "title": "Five Ways roundabout, Birmingham (display)",
    "kind": "roundabout",
    "location": {
-    "centre": [
-     52.473216,
-     -1.919025
-    ]
+    "fixture": "app/src/test/resources/junctions/RB-FIVEWAYS-01.json"
    },
    "data_source": {
-    "name": "Five Ways fixture compiled from the pinned map compiler (OSM)",
-    "date": "2026-11-30",
+    "name": "OpenStreetMap API 0.6 map call (fixture app/src/test/resources/junctions/RB-FIVEWAYS-01.json)",
+    "date": "2026-12-05",
     "licence": "ODbL"
    },
    "expected_behaviour": [
     "Route visible through the roundabout at every benchmark camera",
-    "Roads drawn at every zoom"
+    "Roads drawn at every zoom",
+    "Spoken: 'At the roundabout, take the 2nd exit onto Broad Street' from the A456 Hagley Road approach"
    ],
    "expected_lanes": null,
    "expected_speed_limits": null,
    "expected_timing": "SpeechTimingTest budgets",
    "known_failures": [
-    "Guidance (exit number, lanes) not yet driven through this roundabout"
+    "Lane advice not expected: no turn:lanes tags on the mapped approaches"
    ],
-   "runs_in": "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java",
+   "runs_in": "app/src/androidTest/java/com/drivemate/app/GpuEngineBenchmarkTest.java; app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
    "verified": {
-    "by": "display benchmark",
-    "date": "2026-11-30",
-    "source": "Route gate and road counts pass (run 46525452929)"
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
    },
-   "verification_note": "Display only; guidance expectations not verified",
+   "verification_note": "Display verified by benchmark; guidance sequence is data-derived (JunctionLibraryTest), not yet driven \u2014 simulation-verified, not road-validated",
    "history": [],
    "competitor": null,
    "app_version": "main"
@@ -248,73 +246,158 @@
   },
   {
    "id": "MW-INTERCHANGE-01",
-   "title": "Motorway-to-motorway interchange with closely spaced exits",
+   "title": "Motorway exit with signed destinations (M56 junction 3/3A, Manchester)",
    "kind": "motorway-interchange",
    "location": {
-    "candidate": "M60/M56 or M6/M62 (to be chosen with the owner)"
+    "fixture": "app/src/test/resources/junctions/MW-INTERCHANGE-01.json"
    },
-   "data_source": null,
+   "data_source": {
+    "name": "OpenStreetMap API 0.6 map call (fixture app/src/test/resources/junctions/MW-INTERCHANGE-01.json)",
+    "date": "2026-12-05",
+    "licence": "ODbL"
+   },
    "expected_behaviour": [
-    "Correct lane at least 30 s before the split",
-    "No contradictory instructions"
+    "'Take the exit towards Altrincham, Wythenshawe' (never 'onto M56')"
    ],
    "expected_lanes": null,
    "expected_speed_limits": null,
    "expected_timing": "SpeechTimingTest budgets",
-   "known_failures": [
-    "No scenario data yet"
-   ],
-   "runs_in": null,
-   "verified": null,
-   "verification_note": "Planned: needs verified lane layout source",
+   "known_failures": [],
+   "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated); found and fixed a slip-road naming defect",
    "history": [],
    "competitor": null,
    "app_version": "main"
   },
   {
    "id": "PAR-CARRIAGEWAY-01",
-   "title": "Parallel carriageway / slip road beside the main road",
+   "title": "Staying on the M56 carriageway past parallel slip roads (junctions 3 to 2, Manchester)",
    "kind": "parallel-roads",
    "location": {
-    "candidate": "A34 Kingsway / A555 (to be chosen)"
+    "fixture": "app/src/test/resources/junctions/PAR-CARRIAGEWAY-01.json"
    },
-   "data_source": null,
+   "data_source": {
+    "name": "OpenStreetMap API 0.6 map call (fixture app/src/test/resources/junctions/PAR-CARRIAGEWAY-01.json)",
+    "date": "2026-12-05",
+    "licence": "ODbL"
+   },
    "expected_behaviour": [
-    "Zero seconds matched to the wrong carriageway",
-    "No false reroute"
+    "One prompt only; no exit or merge prompts while staying on the carriageway"
    ],
    "expected_lanes": null,
    "expected_speed_limits": null,
    "expected_timing": "SpeechTimingTest budgets",
    "known_failures": [
-    "Route-only matching; parallel-road risk class (backlog B05)"
+    "Position-matching on parallel carriageways is measured separately: ParallelRoadMatchTest and HmmParallelRoadComparisonTest (B05)"
    ],
-   "runs_in": null,
-   "verified": null,
-   "verification_note": "Planned: needs a recorded GPS trace",
+   "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Wording is data-derived; GPS-trace matching for parallel roads uses synthetic traces, no recorded drive yet \u2014 simulation-verified, not road-validated",
    "history": [],
    "competitor": null,
    "app_version": "main"
   },
   {
    "id": "RB-MULTILANE-01",
-   "title": "Multi-lane roundabout with lane-specific exits",
+   "title": "Roundabouts in series at the Sharston interchange (M56 junction 2, Manchester)",
    "kind": "roundabout",
    "location": {
-    "candidate": "to be chosen with the owner"
+    "fixture": "app/src/test/resources/junctions/MW-INTERCHANGE-03.json"
    },
-   "data_source": null,
+   "data_source": {
+    "name": "OpenStreetMap API 0.6 map call (fixture app/src/test/resources/junctions/MW-INTERCHANGE-03.json)",
+    "date": "2026-12-05",
+    "licence": "ODbL"
+   },
    "expected_behaviour": [
-    "Correct exit number",
-    "Lane advice only where verified"
+    "Exit counts only where every adjoining exit is classified: '3rd exit', '1st exit', then plain wording"
+   ],
+   "expected_lanes": null,
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [
+    "Third roundabout has no exit number (unclassified adjoining exit); lane-specific advice not covered"
+   ],
+   "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated); lane-specific exits still need a verified lane layout source",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "MW-INTERCHANGE-02",
+   "title": "Motorway ends and becomes an A road (M56 into the A5103 Princess Parkway, Manchester)",
+   "kind": "motorway-interchange",
+   "location": {
+    "fixture": "app/src/test/resources/junctions/MW-INTERCHANGE-02.json"
+   },
+   "data_source": {
+    "name": "OpenStreetMap API 0.6 map call (fixture app/src/test/resources/junctions/MW-INTERCHANGE-02.json)",
+    "date": "2026-12-05",
+    "licence": "ODbL"
+   },
+   "expected_behaviour": [
+    "One 'Continue onto Princess Parkway' prompt; never 'Take the exit' when there is no exit"
    ],
    "expected_lanes": null,
    "expected_speed_limits": null,
    "expected_timing": "SpeechTimingTest budgets",
    "known_failures": [],
-   "runs_in": null,
-   "verified": null,
-   "verification_note": "Planned",
+   "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM-derived fixture routed through NativeManeuvers; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated); found and fixed a motorway-ends wording defect",
+   "history": [],
+   "competitor": null,
+   "app_version": "main"
+  },
+  {
+   "id": "LANE-01",
+   "title": "Mapped three-lane approach before a left turn (A560 Altrincham Road, Manchester)",
+   "kind": "lane-guidance",
+   "location": {
+    "fixture": "app/src/test/resources/junctions/LANE-01.json"
+   },
+   "data_source": {
+    "name": "OpenStreetMap API 0.6 map call (fixture app/src/test/resources/junctions/LANE-01.json)",
+    "date": "2026-12-05",
+    "licence": "ODbL"
+   },
+   "expected_behaviour": [
+    "Lane advice shows left|through|through with the left lane recommended for the left turn"
+   ],
+   "expected_lanes": [
+    "LEFT* STRAIGHT STRAIGHT"
+   ],
+   "expected_speed_limits": null,
+   "expected_timing": "SpeechTimingTest budgets",
+   "known_failures": [
+    "Lane advice exists only where OSM has turn:lanes"
+   ],
+   "runs_in": "app/src/test/java/com/drivemate/app/JunctionLibraryTest.java",
+   "verified": {
+    "by": "simulation (JunctionLibraryTest)",
+    "date": "2026-12-05",
+    "source": "OSM turn:lanes tag routed through NativeManeuvers.lanes; not checked on a physical road"
+   },
+   "verification_note": "Simulation-verified (not road-validated)",
    "history": [],
    "competitor": null,
    "app_version": "main"

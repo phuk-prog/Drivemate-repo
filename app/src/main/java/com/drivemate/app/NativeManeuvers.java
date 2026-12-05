@@ -83,8 +83,18 @@ final class NativeManeuvers {
                 JunctionDetail here=details!=null&&i<details.length?details[i]:null;
                 boolean left=Math.abs(measured)>=3?measured<0:here==null||!(here.forkRight||here.slipRight)||here.forkLeft||here.slipLeft;
                 String towards=destination(out);
+                // A slip road is often tagged with the motorway's own number (leaving the M56 "onto M56" is
+                // meaningless): name the signposted destinations instead.
+                if(slip(out)||sameRoad(in,out))target="";
+                boolean noChoice=choices[i]<=1&&!slip(out)&&(here==null||!(here.forkLeft||here.forkRight||here.slipLeft||here.slipRight));
                 if(dedicatedExitLanes(in,left)){
                     // Every lane here already goes off at the exit: the driver is in it, no exit prompt.
+                    code="STRAIGHT";message="Continue";
+                }else if(noChoice){
+                    // The motorway simply ends and the road carries on (M56 into the A5103): nothing to take. If a
+                    // "Continue" was just given (the road changed name), a second one is noise.
+                    if(!result.isEmpty()&&d[i]-result.get(result.size()-1).routeOffsetMetres<300
+                            &&result.get(result.size()-1).message.startsWith("Continue"))continue;
                     code="STRAIGHT";message="Continue";
                 }else{
                     int nth=exitOrdinal(p,d,ways,tags,details,i,left,result.isEmpty()?0:result.get(result.size()-1).routeOffsetMetres);
