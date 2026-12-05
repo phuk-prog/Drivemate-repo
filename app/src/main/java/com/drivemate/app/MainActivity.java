@@ -4426,7 +4426,9 @@ public final class MainActivity extends Activity implements LocationListener {
     private void rememberUnfinishedTrip(){settingsRepository.rememberTrip(destination,System.currentTimeMillis());}
     private void forgetUnfinishedTrip(){settingsRepository.forgetTrip();}
     /** After the app was closed mid-trip: "Still driving to …?" with Resume drive / No, once, on the first fix. */
+    private AlertDialog unfinishedTripDialog;
     private void offerUnfinishedTrip() {
+        if(isFinishing()||isDestroyed()||unfinishedTripDialog!=null&&unfinishedTripDialog.isShowing())return;
         SharedPreferences p = settingsRepository.preferences();
         String title = p.getString("unfinished_title", null);
         long at = p.getLong("unfinished_at", 0);
@@ -4441,9 +4443,10 @@ public final class MainActivity extends Activity implements LocationListener {
             d = new TomTomApi.Destination(title, p.getString("unfinished_address", ""),
                     new GeoMath.Point(Double.parseDouble(p.getString("unfinished_lat", "")), Double.parseDouble(p.getString("unfinished_lon", ""))));
         } catch (RuntimeException bad) { forgetUnfinishedTrip(); return; }
-        new AlertDialog.Builder(this).setTitle("Still driving to " + title + "?")
+        unfinishedTripDialog=new AlertDialog.Builder(this).setTitle("Still driving to " + title + "?")
                 .setPositiveButton("Resume drive", (dlg, w) -> selectDestination(d))
                 .setNegativeButton("No", (dlg, w) -> forgetUnfinishedTrip())
+                .setOnDismissListener(dialog->unfinishedTripDialog=null)
                 .show();
     }
 
@@ -4768,6 +4771,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     @Override public void onDestroy() {
+        if(unfinishedTripDialog!=null){unfinishedTripDialog.dismiss();unfinishedTripDialog=null;}
         stopRotationSensor();
         if(sensorThread!=null){sensorThread.quitSafely();sensorThread=null;}
         if (locationHub != null) locationHub.detach(locationSink);
