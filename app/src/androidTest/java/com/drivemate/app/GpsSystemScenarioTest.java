@@ -10,6 +10,34 @@ import static org.junit.Assert.*;
 /** Synthetic GPS scenarios on Android. No actual phone clock or live location is changed. */
 @RunWith(AndroidJUnit4.class)
 public class GpsSystemScenarioTest {
+    @Test public void detachedGuidanceAcceptsMonotonicFixAfterWallRollback()throws Exception{
+        android.content.Context app=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        List<GeoMath.Point> points=Arrays.asList(new GeoMath.Point(53.4,-2.16),new GeoMath.Point(53.402,-2.16));
+        TomTomApi.Route route=new TomTomApi.Route(points,Collections.emptyList(),GeoMath.length(points),60,0,Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),"Synthetic GPS");
+        NavigationSessionRuntime session=new NavigationSessionRuntime();
+        java.util.concurrent.CountDownLatch first=new java.util.concurrent.CountDownLatch(1),second=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger received=new java.util.concurrent.atomic.AtomicInteger();
+        session.attachScreen(new NavigationSessionRuntime.Screen(){
+            public void engineResult(NavigationFixProcessor.Result result){if(!result.stale&&result.match!=null){if(received.incrementAndGet()==1)first.countDown();else second.countDown();}}
+            public void engineRouting(boolean value,String message){}public void engineRoute(TomTomApi.Route value){}
+            public void engineOffer(TomTomApi.Route value,GeoMath.Point start,int saving,boolean faster){}
+        });
+        try{
+            session.route(route,new TomTomApi.Destination("Synthetic GPS","",points.get(1)));session.driving(true);
+            session.startEngine(app,null,0,0,0);
+            Location current=fix(System.currentTimeMillis(),SystemClock.elapsedRealtime());current.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+            session.engineFix(current);assertTrue("First real engine result missing",first.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            SystemClock.sleep(20);
+            Location rolled=fix(System.currentTimeMillis()-600000,SystemClock.elapsedRealtime());rolled.setElapsedRealtimeNanos(SystemClock.elapsedRealtimeNanos());
+            session.engineFix(rolled);assertTrue("Wall clock rollback blocked monotonic engine fix",second.await(5,java.util.concurrent.TimeUnit.SECONDS));
+        }finally{session.end();session.dispose();}
+    }
+    @Test public void nanosecondMeasurementCanBeFreshWithinItsMillisecond(){
+        long now=SystemClock.elapsedRealtime();Location fresh=fix(System.currentTimeMillis(),now);
+        fresh.setElapsedRealtimeNanos(now*1000000L+123);
+        assertEquals(0,LocationTime.ageMillis(fresh,now,System.currentTimeMillis()));
+        assertEquals(Long.MAX_VALUE,LocationTime.ageMillis(fresh,now-1,System.currentTimeMillis()));
+    }
     @Test public void clockRollbackDoesNotStaleAValidMonotonicMeasurement(){
         List<GeoMath.Point> points=Arrays.asList(new GeoMath.Point(53.4,-2.16),new GeoMath.Point(53.402,-2.16));
         TomTomApi.Route route=new TomTomApi.Route(points,Collections.emptyList(),GeoMath.length(points),60,0,Collections.emptyList(),Collections.emptyList(),Collections.emptyList(),"DriveMate");

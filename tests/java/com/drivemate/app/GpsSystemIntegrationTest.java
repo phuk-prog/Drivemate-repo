@@ -10,6 +10,10 @@ public final class GpsSystemIntegrationTest {
     static void check(boolean value){checks++;if(!value)throw new AssertionError("check "+checks);}
     static Location fix(long wall,long monotonic){Location l=new Location("gps");l.setTime(wall);l.setElapsedRealtimeNanos(monotonic*1_000_000L);return l;}
     public static void main(String[] args)throws Exception{
+        SystemClock.now+=123;
+        Location subMillisecond=fix(System.currentTimeMillis(),SystemClock.elapsedRealtime());subMillisecond.setElapsedRealtimeNanos(SystemClock.now);
+        check(LocationTime.fresh(subMillisecond,0));
+        check(LocationTime.ageMillis(subMillisecond,SystemClock.elapsedRealtime(),System.currentTimeMillis())==0);
         LocationHub hub=LocationHub.get(new Context());hub.subscribe(true,1000,0,1000);
         check(LocationManager.fusedRequests==1);check(LocationManager.gpsRequests==1);check(LocationManager.networkRequests==0);
         SystemClock.now+=5_000_000_000L;Handler.tick();check(LocationManager.networkRequests==0);

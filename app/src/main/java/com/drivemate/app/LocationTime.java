@@ -7,9 +7,9 @@ final class LocationTime {
     private static final long LEGACY_OFFSET=System.currentTimeMillis()-SystemClock.elapsedRealtime();
     private LocationTime(){}
     static long sampleMillis(Location fix){return FixTiming.sampleMillis(fix.getTime(),fix.getElapsedRealtimeNanos(),LEGACY_OFFSET);}
-    static long ageMillis(Location fix){return ageMillis(fix,SystemClock.elapsedRealtime(),System.currentTimeMillis());}
+    static long ageMillis(Location fix){return fix==null?Long.MAX_VALUE:FixTiming.age(fix.getTime(),fix.getElapsedRealtimeNanos(),System.currentTimeMillis(),SystemClock.elapsedRealtimeNanos());}
     static long ageMillis(Location fix,long elapsedNow,long wallNow){
-        return fix==null?Long.MAX_VALUE:FixTiming.age(fix.getTime(),fix.getElapsedRealtimeNanos(),wallNow,elapsedNow*1_000_000L);
+        return fix==null?Long.MAX_VALUE:FixTiming.ageAtMillis(fix.getTime(),fix.getElapsedRealtimeNanos(),wallNow,elapsedNow);
     }
     static boolean fresh(Location fix,long maxAge){return fix!=null&&maxAge>=0&&ageMillis(fix)<=maxAge;}
     static boolean freshForRouting(Location fix){
