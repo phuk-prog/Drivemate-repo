@@ -995,7 +995,7 @@
     "PlacePrefixIndex",
     "DriveMateProvider"
    ],
-   "how": "TomTom search online; offline name search over installed packs; UK postcode normalisation.",
+   "how": "TomTom search online; offline address search over installed packs from free OSM addresses: any word order, road/street abbreviations, house number must match exactly, postcode with or without space, ranked results; no confident match means address not found (never guessed). tools/address_coverage.py reports per-region address coverage.",
    "status": "adequate",
    "evidence": [
     {
@@ -1008,12 +1008,21 @@
     },
     {
      "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/AddressSearchRankedTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "tools/test_address_coverage.py"
+    },
+    {
+     "kind": "unit",
      "ref": "app/src/test/java/com/drivemate/app/TomTomArrivalSearchTest.java"
     }
    ],
    "weaknesses": [
     "Offline search only covers installed packs",
-    "No full UK address index offline"
+    "OSM address coverage is partial (Leicester pack: about 38% of buildings carry a house number or name)",
+    "City or town words not in the row text (e.g. 'high st leicester') return nothing"
    ],
    "competitor": {
     "strongest": "Google Maps",

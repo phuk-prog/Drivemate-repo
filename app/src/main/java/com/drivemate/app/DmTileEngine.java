@@ -469,14 +469,16 @@ public final class DmTileEngine {
             }
         }throw new CoverageException("No connected route inside pilot limits");
     }
-    public synchronized List<JSONArray> search(String query,Set<String> cells)throws Exception{
+    public synchronized List<JSONArray> search(String query,Set<String> cells)throws Exception{return search(query,cells,20);}
+    /** Best matches first within each cell (see {@link PlacePrefixIndex#findRanked}), at most {@code limit} in total. */
+    synchronized List<JSONArray> search(String query,Set<String> cells,int limit)throws Exception{
         String q=query.trim().toLowerCase(Locale.ROOT);List<JSONArray> out=new ArrayList<>();
         if(q.length()<2)return out;
         for(String k:new TreeSet<>(cells)){
             checkCancelled();
-            if(out.size()>=20)break;
+            if(out.size()>=limit)break;
             Tile tile=load(k);
-            for(int i:tile.placeIndex().find(q,20-out.size()))out.add(tile.places().getJSONArray(i));
+            for(int i:tile.placeIndex().findRanked(q,limit-out.size()))out.add(tile.places().getJSONArray(i));
         }
         return out;
     }
@@ -674,12 +676,14 @@ public final class DmTileEngine {
         try{
             for(String k:keys()){
                 checkCancelled();
-                for(JSONArray row:search(query,Collections.singleton(k))){
+                for(JSONArray row:search(query,Collections.singleton(k),60)){
                     String identity=row.optString(0)+"|"+row.optInt(1)+"|"+row.optInt(2);
                     if(seen.add(identity))rows.add(row);
                 }
-                if(near!=null)rows.sort(java.util.Comparator.comparingDouble(row->GeoMath.distance(near,
-                        new GeoMath.Point(row.optInt(1)/1e6,row.optInt(2)/1e6))));
+                // Better text matches first; among equals the nearest to the driver (the cell order is arbitrary).
+                final AddressQuery parsed=AddressQuery.parse(query);
+                rows.sort(java.util.Comparator.<JSONArray>comparingInt(row->{String n=row.optString(0).toLowerCase(Locale.ROOT);return parsed.empty()?2:parsed.tier(n,AddressQuery.split(n));})
+                        .thenComparingDouble(row->near==null?0:GeoMath.distance(near,new GeoMath.Point(row.optInt(1)/1e6,row.optInt(2)/1e6))));
                 while(rows.size()>20)rows.remove(rows.size()-1);
                 seen.clear();
                 for(JSONArray row:rows)seen.add(row.optString(0)+"|"+row.optInt(1)+"|"+row.optInt(2));
