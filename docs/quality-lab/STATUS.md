@@ -46,7 +46,7 @@ Competitive position (only measured comparisons count): equal 1, inferior 7, mis
 | search | Search (postcode, address, places) | adequate | inferior (Google Maps) | 5 | Search index in Drivemate-map (OS Open Names / AddressBase licensing review) |
 | security | Privacy | good | not-applicable (n/a) | 1 | Data-flow inventory in the knowledge base |
 | security | Build, dependency and release integrity | excellent | not-applicable (n/a) | 5 | Keep |
-| speed | Speed cameras and average-speed zones | unverified | insufficient-evidence (Waze) | 2 | Coverage measurement against a licensed/official list where legally available |
+| speed | Speed cameras and average-speed zones | unverified | insufficient-evidence (Waze) | 4 | Compare mapped cameras with a licensed/official list only if one becomes legally available |
 | speed | Upcoming speed limit changes | unverified | insufficient-evidence (TomTom GO) | 1 | Include in speed-limit truth set |
 | speed | Speed limit display | unverified | insufficient-evidence (TomTom GO / Waze) | 4 | Speed-limit truth set: verified segments with source/date; measure agreement and unknown rate |
 | traffic | Live traffic and incidents | good | insufficient-evidence (Waze / Google Maps) | 2 | Record incident freshness and route-change stability |
