@@ -96,6 +96,10 @@ public class GpuEngineBenchmarkTest {
         assertTrue(dir.isDirectory() || dir.mkdirs());
         // The one-time "Download your area's map?" prompt (shown on Wi-Fi with no map area installed) covered every
         // capture on a fresh emulator. Mark it as already offered: the benchmark measures the map, not onboarding.
+        // Previous acceptance stages deliberately save a trip. This fixture measures an idle map,
+        // so persisted trip recovery must not cover the renderer with its legitimate resume dialog.
+        new DriveSettingsRepository(app).forgetTrip();
+        TripSession.clear();
         app.getSharedPreferences("drivemate_settings", Context.MODE_PRIVATE).edit().putBoolean("map_pack_offered", true).commit();
         MainActivity a = (MainActivity) ins.startActivitySync(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         JSONObject r = new JSONObject();

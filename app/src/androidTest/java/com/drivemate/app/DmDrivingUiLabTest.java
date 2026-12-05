@@ -41,6 +41,26 @@ public class DmDrivingUiLabTest {
             assertEquals("A deliberate drag must disengage once",1,gestures.get());
         });
     }
+    @Test public void unfinishedTripDialogClosesWithItsActivity()throws Exception{
+        Instrumentation ins=InstrumentationRegistry.getInstrumentation();Context app=ins.getTargetContext();
+        DriveSettingsRepository settings=new DriveSettingsRepository(app);settings.forgetTrip();TripSession.clear();
+        MainActivity activity=(MainActivity)ins.startActivitySync(new Intent(app,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        final AlertDialog[] shown={null};
+        try{
+            onMain(ins,()->{
+                settings.rememberTrip(new TomTomApi.Destination("Synthetic recovery","",new GeoMath.Point(53.4,-2.16)),System.currentTimeMillis());
+                call(activity,"offerUnfinishedTrip",new Class<?>[0]);
+                shown[0]=(AlertDialog)field("unfinishedTripDialog").get(activity);
+                assertNotNull(shown[0]);assertTrue(shown[0].isShowing());
+                call(activity,"offerUnfinishedTrip",new Class<?>[0]);
+                assertSame("Only one recovery dialog may be shown",shown[0],field("unfinishedTripDialog").get(activity));
+                activity.finish();
+            });
+            long deadline=SystemClock.elapsedRealtime()+5000;
+            while(!activity.isDestroyed()&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(50);
+            assertTrue(activity.isDestroyed());assertFalse("Recovery dialog must not outlive the screen",shown[0].isShowing());
+        }finally{settings.forgetTrip();onMain(ins,activity::finish);}
+    }
     @Test public void repeatedSearchActionsSubmitOnlyOnce() throws Exception {
         Instrumentation ins=InstrumentationRegistry.getInstrumentation();Context app=ins.getTargetContext();
         assertNull(((ConnectivityManager)app.getSystemService(Context.CONNECTIVITY_SERVICE)).getActiveNetwork());
