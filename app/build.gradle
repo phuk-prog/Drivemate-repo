@@ -25,6 +25,10 @@ android {
     androidResources {
         noCompress += ['pmtiles']
     }
+    // Android clock/log calls return defaults in local JVM tests, so the routing engine can be tested without a device.
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

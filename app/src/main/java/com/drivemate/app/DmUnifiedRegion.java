@@ -6,8 +6,10 @@ import org.json.*;
 /** Packaged, bounded regional proof. No live GPS or network. */
 final class DmUnifiedRegion {
     final DmTileEngine engine;final String parentSource;private final boolean stockport;final double[] regionBounds;
+    /** Boxes whose union this region covers: one for a single pack, several for packs joined along their borders. */
+    private final List<double[]> boxes;
     DmUnifiedRegion(Context app,boolean stockport)throws Exception{
-        this.stockport=stockport;regionBounds=stockport?RouteMapPolicy.stockportBounds():null;
+        this.stockport=stockport;regionBounds=stockport?RouteMapPolicy.stockportBounds():null;boxes=regionBounds==null?Collections.emptyList():Collections.singletonList(regionBounds);
         String folder=stockport?"dmtiles-stockport/":"dmtiles/";
         byte[] raw=DmTileEngine.read(app.getAssets().open(folder+"manifest.json"),2_000_000);
         String hash=new String(DmTileEngine.read(app.getAssets().open(folder+"manifest.sha256"),128),java.nio.charset.StandardCharsets.UTF_8).trim();
@@ -18,10 +20,17 @@ final class DmUnifiedRegion {
         // Route search loads its own bounded cells; do not pin the entire regional pack.
     }
     DmUnifiedRegion(byte[] manifest,String sha,DmTileEngine.Source source,double[] bounds)throws Exception{
-        stockport=false;regionBounds=bounds.clone();JSONObject m=new JSONObject(new String(manifest,java.nio.charset.StandardCharsets.UTF_8));
+        stockport=false;regionBounds=bounds.clone();boxes=Collections.singletonList(regionBounds);JSONObject m=new JSONObject(new String(manifest,java.nio.charset.StandardCharsets.UTF_8));
         parentSource=m.getString("parent_source_sha256");engine=new DmTileEngine(manifest,sha,source);
     }
-    boolean covers(GeoMath.Point p){return regionBounds!=null&&RouteMapPolicy.insideBounds(p,regionBounds);}
+    /** Several verified packs searched as one graph (see {@link DmTileEngine#join}). Covers exactly the union of their boxes. */
+    DmUnifiedRegion(DmTileEngine joined,String source,List<double[]> parts){
+        stockport=false;engine=joined;parentSource=source;
+        double w=180,s=90,e=-180,n=-90;List<double[]> copy=new ArrayList<>();
+        for(double[] b:parts){copy.add(b.clone());w=Math.min(w,b[0]);s=Math.min(s,b[1]);e=Math.max(e,b[2]);n=Math.max(n,b[3]);}
+        boxes=Collections.unmodifiableList(copy);regionBounds=new double[]{w,s,e,n};
+    }
+    boolean covers(GeoMath.Point p){for(double[] b:boxes)if(RouteMapPolicy.insideBounds(p,b))return true;return false;}
     static double[] displayBounds(List<GeoMath.Point> points,boolean stockport)throws IOException{
         return displayBounds(points,stockport,1);
     }

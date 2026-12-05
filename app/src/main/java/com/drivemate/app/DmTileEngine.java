@@ -14,6 +14,8 @@ public final class DmTileEngine {
     private final Source source;
     private final boolean binaryRouting;
     private final DmCellPlanner planner;
+    /** Non-null for a joined engine: several region packs searched as one graph (see {@link #join}). */
+    private final DmTileEngine[] parts;
     /** Tiles in memory. Every method that uses it is synchronized: a display or road-intelligence load clears it,
      *  which must never happen part-way through a route search on another thread (that made reroutes reload
      *  tiles over and over: 8 s searches on the test phone). */
@@ -37,7 +39,82 @@ public final class DmTileEngine {
         String encoding=m.optString("tile_encoding","json");
         if(!"json".equals(encoding)&&!BinaryRoutingTile.ENCODING.equals(encoding))throw new IOException("Unsupported tile encoding");
         binaryRouting=BinaryRoutingTile.ENCODING.equals(encoding);
-        catalog=m.getJSONObject("tiles");globalRules=m.getJSONObject("global_rules");this.source=source;planner=new DmCellPlanner(catalog);
+        catalog=m.getJSONObject("tiles");globalRules=m.getJSONObject("global_rules");this.source=source;planner=new DmCellPlanner(catalog);parts=null;
+    }
+    private DmTileEngine(DmTileEngine[] parts,JSONObject catalog,JSONObject globalRules)throws Exception{
+        this.parts=parts;this.catalog=catalog;this.globalRules=globalRules;source=null;binaryRouting=false;planner=new DmCellPlanner(catalog);
+    }
+    /** Edge ids restart in every pack, but the search keys states by arrival edge, so each part's ids are lifted into their own range. */
+    static final int PART_SHIFT=40;
+    /** Searches several region packs as one graph. Each part is a normal, already verified engine (manifest and tile
+     *  checksums are still checked per tile). Packs are cut from one OSM extract with complete ways, so a pack
+     *  keeps the original node ids and cells on a shared border exist, partly, in both packs: they are merged into one
+     *  tile on load. Anything inconsistent (same node id at two places) fails the load instead of guessing. */
+    public static DmTileEngine join(List<DmTileEngine> list)throws Exception{
+        if(list.size()<2||list.size()>4)throw new IOException("Unsupported pack join");
+        DmTileEngine[] ps=list.toArray(new DmTileEngine[0]);
+        for(DmTileEngine p:ps)if(p.parts!=null)throw new IOException("Nested pack join");
+        JSONObject cat=new JSONObject(),rules=new JSONObject();
+        for(DmTileEngine p:ps){
+            for(Iterator<String> it=p.catalog.keys();it.hasNext();){
+                String k=it.next();JSONObject meta=p.catalog.getJSONObject(k),have=cat.optJSONObject(k);
+                JSONObject cross=meta.optJSONObject("crossing_ms");
+                if(have==null){
+                    JSONObject m=new JSONObject().put("name",k+".dmt.gz").put("bytes",meta.optInt("bytes"));
+                    if(cross!=null)m.put("crossing_ms",new JSONObject(cross.toString()));
+                    cat.put(k,m);
+                }else{
+                    // A lower bound for the union is the smaller of the two; unknown in either part means unknown.
+                    JSONObject mine=have.optJSONObject("crossing_ms");
+                    if(cross==null||mine==null)have.remove("crossing_ms");
+                    else for(Iterator<String> j=cross.keys();j.hasNext();){String to=j.next();long v=cross.getLong(to);if(!mine.has(to)||v<mine.getLong(to))mine.put(to,v);}
+                }
+            }
+            for(Iterator<String> it=p.globalRules.keys();it.hasNext();){
+                String way=it.next();JSONArray from=p.globalRules.getJSONArray(way),to=rules.optJSONArray(way);
+                if(to==null){to=new JSONArray();rules.put(way,to);}
+                Set<String> seen=new HashSet<>();for(int i=0;i<to.length();i++)seen.add(to.get(i).toString());
+                for(int i=0;i<from.length();i++)if(seen.add(from.get(i).toString()))to.put(from.get(i));
+            }
+        }
+        return new DmTileEngine(ps,cat,rules);
+    }
+    /** True when this engine is a join of several packs. */
+    public boolean isJoined(){return parts!=null;}
+    private JSONObject mergeParts(String k)throws Exception{
+        LinkedHashMap<Long,JSONArray> nodes=new LinkedHashMap<>();Map<Long,Set<String>> edgeSeen=new HashMap<>(),ruleSeen=new HashMap<>();
+        LinkedHashMap<Long,JSONArray> features=new LinkedHashMap<>();
+        JSONArray places=new JSONArray(),roadside=new JSONArray(),enforcement=new JSONArray();
+        Set<String> placeSeen=new HashSet<>();Set<Long> roadSeen=new HashSet<>(),enfSeen=new HashSet<>();
+        for(int pi=0;pi<parts.length;pi++){
+            DmTileEngine part=parts[pi];if(!part.catalog.has(k))continue;
+            JSONObject d;synchronized(part){d=part.decode(k);}
+            long lift=((long)pi)<<PART_SHIFT;
+            JSONArray na=d.getJSONArray("nodes");
+            for(int i=0;i<na.length();i++){
+                JSONArray n=na.getJSONArray(i);long id=n.getLong(0);JSONArray have=nodes.get(id);
+                if(have==null){have=new JSONArray().put(id).put(n.get(1)).put(n.get(2)).put(new JSONArray()).put(new JSONArray());nodes.put(id,have);edgeSeen.put(id,new HashSet<>());ruleSeen.put(id,new HashSet<>());}
+                else if(have.getInt(1)!=n.getInt(1)||have.getInt(2)!=n.getInt(2))throw new IOException("Packs disagree about junction "+id);
+                JSONArray edges=have.getJSONArray(3),src=n.getJSONArray(3);
+                for(int j=0;j<src.length();j++){
+                    JSONArray e=src.getJSONArray(j);String sig=e.getLong(1)+":"+e.getString(2)+":"+e.getLong(3)+":"+e.getLong(4);
+                    if(!edgeSeen.get(id).add(sig))continue;
+                    edges.put(new JSONArray().put(e.getLong(0)+lift).put(e.get(1)).put(e.get(2)).put(e.get(3)).put(e.get(4)).put(e.get(5)));
+                }
+                JSONArray rl=have.getJSONArray(4),rs=n.getJSONArray(4);
+                for(int j=0;j<rs.length();j++)if(ruleSeen.get(id).add(rs.get(j).toString()))rl.put(rs.get(j));
+            }
+            JSONArray fa=d.getJSONArray("features");
+            for(int i=0;i<fa.length();i++){JSONArray f=fa.getJSONArray(i);JSONArray old=features.get(f.getLong(0));if(old==null||f.getJSONArray(2).length()>old.getJSONArray(2).length())features.put(f.getLong(0),f);}
+            JSONArray pl=d.getJSONArray("places");
+            for(int i=0;i<pl.length();i++){JSONArray r=pl.getJSONArray(i);if(placeSeen.add(r.toString()))places.put(r);}
+            JSONArray rn=d.optJSONArray("roadside_nodes");
+            if(rn!=null)for(int i=0;i<rn.length();i++){JSONArray r=rn.getJSONArray(i);if(roadSeen.add(r.getLong(0)))roadside.put(r);}
+            JSONArray en=d.optJSONArray("enforcement");
+            if(en!=null)for(int i=0;i<en.length();i++){JSONArray r=en.getJSONArray(i);if(enfSeen.add(r.getLong(0)))enforcement.put(r);}
+        }
+        if(nodes.isEmpty())throw new CoverageException("Road data outside downloaded coverage");
+        return new JSONObject().put("nodes",new JSONArray(nodes.values())).put("features",new JSONArray(features.values())).put("places",places).put("roadside_nodes",roadside).put("enforcement",enforcement);
     }
     static String key(double lat,double lon){return Math.floorDiv((int)Math.round(lat*1e6),CELL)+"_"+Math.floorDiv((int)Math.round(lon*1e6),CELL);}
     public Set<String> keys(){Set<String> out=new TreeSet<>();catalog.keys().forEachRemaining(out::add);return out;}
@@ -90,6 +167,11 @@ public final class DmTileEngine {
         Tile old=cache.get(k);if(old!=null)return old;
         java.lang.ref.SoftReference<Tile> soft=kept.remove(k);Tile reused=soft==null?null:soft.get();
         if(reused!=null){putCache(k,reused);return reused;}
+        Tile t=new Tile(parts!=null?mergeParts(k):decode(k),k);
+        putCache(k,t);return t;
+    }
+    /** Reads, verifies and decodes one tile of this (single-pack) engine. */
+    private JSONObject decode(String k)throws Exception{
         JSONObject meta=catalog.optJSONObject(k);if(meta==null)throw new CoverageException("Road data outside downloaded coverage");
         if(!k.matches("-?[0-9]+_-?[0-9]+")||!(k+".dmt.gz").equals(meta.getString("name")))throw new IOException("Unsafe tile name");
         int bytes=meta.getInt("bytes");if(bytes<=0||bytes>8_000_000)throw new IOException("Oversized tile");
@@ -98,8 +180,7 @@ public final class DmTileEngine {
         // Verify the exact bytes on every storage reload, not just a previously seen expected digest.
         if(raw.length!=bytes||!sha(raw).equals(expected))throw new IOException("Tile checksum mismatch");
         byte[] decoded=read(new GZIPInputStream(new ByteArrayInputStream(raw)),24_000_000);
-        Tile t=new Tile(binaryRouting?BinaryRoutingTile.decode(decoded):new JSONObject(new String(decoded,java.nio.charset.StandardCharsets.UTF_8)),k);
-        putCache(k,t);return t;
+        return binaryRouting?BinaryRoutingTile.decode(decoded):new JSONObject(new String(decoded,java.nio.charset.StandardCharsets.UTF_8));
     }
     private void putCache(String k,Tile t)throws CoverageException{
         if(cache.size()>=MAX_TILES){Iterator<Map.Entry<String,Tile>> it=cache.entrySet().iterator();boolean removed=false;
