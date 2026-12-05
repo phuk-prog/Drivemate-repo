@@ -240,20 +240,30 @@
    "id": "route-multistop",
    "area": "routing",
    "name": "Multi-stop journeys",
-   "components": [],
-   "how": "Not implemented.",
-   "status": "missing",
-   "evidence": [],
+   "components": [
+    "TripStops"
+   ],
+   "how": "Stops after the destination are queued (up to 4 more, via the + Stop button on the route preview). Guidance still works on one destination at a time: on arrival the driver is offered the next stop, and ending guidance or choosing another destination drops the rest.",
+   "status": "incomplete",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TripStopsTest.java"
+    }
+   ],
    "weaknesses": [
-    "No waypoints"
+    "No trip-wide distance or arrival time across all stops",
+    "Stops cannot be reordered or edited once added",
+    "Stops are kept in memory only, so they are lost if the app is closed",
+    "Not tried on a phone"
    ],
    "competitor": {
     "strongest": "Google Maps / TomTom GO",
-    "ours": "missing",
-    "basis": "Feature absent"
+    "ours": "inferior",
+    "basis": "Sequential legs with a prompt at each stop; competitors show one trip with reordering and a total ETA"
    },
    "better_technology": "",
-   "next": "Evaluate demand before building"
+   "next": "Show the whole-trip distance and time, allow reordering, and replay-test a three-stop trip on the CI emulator"
   },
   {
    "id": "route-vehicle",

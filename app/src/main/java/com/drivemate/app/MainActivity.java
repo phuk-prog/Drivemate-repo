@@ -385,6 +385,10 @@ public final class MainActivity extends Activity implements LocationListener {
     private Button stopButton;
     private Button startButton;
     private Button saveButton;
+    private Button addStopButton;
+    /** Stops after the current destination (Phase 3.3). Guidance still has one destination at a time. */
+    private final TripStops tripStops = new TripStops();
+    private boolean addingStop, continuingStop, keepStopsOnStop;
     private Button repeatButton;
     private Button refreshButton;
     private Button unitsButton;
@@ -968,6 +972,11 @@ public final class MainActivity extends Activity implements LocationListener {
         saveButton.setVisibility(View.GONE);
         saveButton.setOnClickListener(v -> { cancelCountdown(); saveCurrentDestination(); });
         navActions.addView(saveButton);
+        addStopButton = chip("＋ Stop");
+        addStopButton.setContentDescription("Add another stop after this destination");
+        addStopButton.setVisibility(View.GONE);
+        addStopButton.setOnClickListener(v -> { cancelCountdown(); beginAddStop(); });
+        navActions.addView(addStopButton);
         previewParkingButton = chip("🅿 Nearby");
         previewParkingButton.setContentDescription("Find parking near the destination");
         previewParkingButton.setVisibility(View.GONE);
@@ -3337,6 +3346,7 @@ public final class MainActivity extends Activity implements LocationListener {
                         + calculated.timeSeconds * 1000L)));
         startButton.setVisibility(NavigationStartPolicy.previewOnly(calculated.provider)?View.GONE:View.VISIBLE);
         saveButton.setVisibility(View.VISIBLE);
+        if (addStopButton != null) addStopButton.setVisibility(View.VISIBLE);
         if (previewParkingButton != null) previewParkingButton.setVisibility(NavigationStartPolicy.previewOnly(calculated.provider)?View.GONE:View.VISIBLE);
         saveButton.setText(places.isFavorite(destination) ? "★ Saved" : "★ Save");
         repeatButton.setVisibility(View.GONE);
@@ -3410,6 +3420,7 @@ public final class MainActivity extends Activity implements LocationListener {
         routeSummary.setVisibility(View.GONE);
         startButton.setVisibility(View.GONE);
         saveButton.setVisibility(View.GONE);
+        if (addStopButton != null) addStopButton.setVisibility(View.GONE);
         repeatButton.setVisibility(View.VISIBLE);
         refreshButton.setVisibility(View.VISIBLE);
         applyDrivingControls();
@@ -3497,13 +3508,19 @@ public final class MainActivity extends Activity implements LocationListener {
     private void selectDestination(TomTomApi.Destination selected,boolean keepPinWithoutFix) {
         boolean fresh=currentLocation!=null&&LocationTime.freshForRouting(currentLocation);
         if(!fresh&&!keepPinWithoutFix){
+            continuingStop=false;addingStop=false;
             // Selecting a destination must never silently use the remembered
             // startup map centre or an old system cached GPS measurement.
             requestFreshLocation();
             showError(gpsUnavailableMessage());
             return;
         }
-        if (route != null || active) stopNavigation(false);
+        final boolean continuing = continuingStop;
+        continuingStop = false;
+        if (addingStop && !continuing && destination != null) { addingStop = false; addStopAfterCurrent(selected); return; }
+        addingStop = false;
+        if (!continuing) tripStops.clear(); // choosing a new destination starts a new trip
+        if (route != null || active) { keepStopsOnStop = continuing; try { stopNavigation(false); } finally { keepStopsOnStop = false; } }
         setHomeVisible(false);
         pinAwaitingFix=null;
         destination = selected;
@@ -4516,6 +4533,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void stopNavigation(boolean arrived) {
+        if (!arrived && !keepStopsOnStop) tripStops.clear(); // ending guidance by hand drops the later stops
         pinAwaitingFix=null;
         forgetUnfinishedTrip();
         cancelCountdown();
@@ -4571,6 +4589,7 @@ public final class MainActivity extends Activity implements LocationListener {
         setHomeVisible(true);
         startButton.setVisibility(View.GONE);
         saveButton.setVisibility(View.GONE);
+        if (addStopButton != null) addStopButton.setVisibility(View.GONE);
         if (previewParkingButton != null) previewParkingButton.setVisibility(View.GONE);
         repeatButton.setVisibility(View.GONE);
         refreshButton.setVisibility(View.GONE);
@@ -4590,7 +4609,7 @@ public final class MainActivity extends Activity implements LocationListener {
         distanceText.setText("Distance: —");
         etaText.setText("ETA: —");
         if (arrived) {
-            instructionText.setText("You have arrived at your destination.");
+            instructionText.setText(tripStops.hasNext() ? "You have arrived at this stop." : "You have arrived at your destination.");
             setStatus("Destination reached");
             // "You have arrived" is spoken by the engine, which decided the arrival.
         } else {
@@ -4603,7 +4622,42 @@ public final class MainActivity extends Activity implements LocationListener {
             if (currentLocation != null && currentLocation.hasSpeed() && currentLocation.getSpeed() < 0.5f
                     && LocationTime.ageMillis(currentLocation)<10000) showMapReview();
             else setStatus("Journey ended · map review available in Settings when parked");
-        } else if (offerParkedCar && !isFinishing()) offerSaveParkedCar();
+        } else if (TripStops.offerContinue(arrived, tripStops.hasNext()) && !isFinishing()) offerNextStop();
+        else if (offerParkedCar && !isFinishing()) offerSaveParkedCar();
+    }
+
+    /** "＋ Stop": the next place chosen is added after the current destination instead of replacing it. */
+    private void beginAddStop() {
+        if (destination == null) return;
+        addingStop = true;
+        destinationInput.setText("");
+        destinationInput.requestFocus();
+        setStatus("Search for the next stop · the current route stays as it is");
+    }
+
+    private void addStopAfterCurrent(TomTomApi.Destination stop) {
+        destinationInput.setText(destination.title, false);
+        destinationInput.dismissDropDown();
+        switch (tripStops.add(destination, stop)) {
+            case ADDED: setStatus("Stop added · " + tripStops.summary()); break;
+            case DUPLICATE: setStatus("That place is already on this trip"); break;
+            default: setStatus("A trip can have up to " + (TripStops.MAX_LATER + 1) + " stops"); break;
+        }
+    }
+
+    /** After arriving at a stop: continue to the next one only when the driver says so. */
+    private void offerNextStop() {
+        final TomTomApi.Destination next = tripStops.peek();
+        if (next == null) return;
+        new AlertDialog.Builder(this).setTitle("Next stop")
+                .setMessage("Continue to " + next.title + "?" + (tripStops.size() > 1 ? "\n" + tripStops.size() + " stops remain." : ""))
+                .setPositiveButton("Continue", (d, w) -> {
+                    TomTomApi.Destination n = tripStops.pop();
+                    if (n != null) { continuingStop = true; selectDestination(n); }
+                })
+                .setNegativeButton("Finish trip", (d, w) -> tripStops.clear())
+                .setOnCancelListener(d -> tripStops.clear())
+                .show();
     }
 
     private void setStatus(String message) {
