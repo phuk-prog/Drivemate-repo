@@ -127,7 +127,7 @@
     }
    ],
    "weaknesses": [
-    "Cross-pack routing is simulation-verified on synthetic packs only; not yet exercised on two real adjacent packs or a device",
+    "Cross-pack routing is simulation-verified (synthetic packs, plus one off-device run on two real adjacent packs); not exercised on a device",
     "A journey with both ends in one pack whose best route leaves it is not joined",
     "Long trips beyond installed packs depend on the TomTom key"
    ],
@@ -137,7 +137,7 @@
     "basis": "Neighbouring installed packs now join for offline cross-border routes; simulation-verified, not road-validated"
    },
    "better_technology": "Valhalla (already built for UK) as an offline comparator/oracle in the lab",
-   "next": "Replay-test a join of two real adjacent packs (e.g. uk-14-09-0 with its neighbour) and extend joining to the leave-and-return case"
+   "next": "Replay-test a join of two real adjacent packs on the CI emulator and extend joining to the leave-and-return case"
   },
   {
    "id": "reroute",
