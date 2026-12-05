@@ -9,6 +9,7 @@ Start with the [user guide](docs/USER-GUIDE.md), also summarised in **Settings â
 - DriveMate uses its own map renderer and local regional routing. Visual map downloads and routing areas serve different purposes.
 - Offline search and routing depend on installed coverage. Internet access alone does not guarantee a missing regional route becomes available.
 - Active navigation can continue with the screen off or another app in front; Android process termination can interrupt it.
+- Opt-in crash log (Settings â†’ Crash reports) keeps only date, version and code names on the phone; nothing is sent.
 - Local ETA is an estimate without live congestion prediction. Optional TomTom fallback/incidents require explicit configuration and consent.
 
 The current working-branch road-avoidance and ETA changes have focused host checks only. No new APK has been built or published; Android/device verification remains pending. See the [improvement ledger](docs/APP-IMPROVEMENT-SCORES.md) and [ETA evidence](docs/ETA-TRAFFIC-VERIFICATION.md). These descriptions must not be taken as capabilities verified in an already installed APK.
