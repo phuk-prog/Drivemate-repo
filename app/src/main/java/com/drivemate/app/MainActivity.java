@@ -1726,7 +1726,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 "Auto-zoom · " + NavigationCamera.autoZoomName(autoZoom),
                 "Avoid roads · " + settingsRepository.routePreferences().summary(),
                 "Map freshness and updates",
-                "Crash reports · " + (settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false) ? "On (kept on this phone)" : "Off")
+                "Crash reports · " + (settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false) ? "On (kept on this phone)" : "Off"),
+                "Report a problem · " + ProblemReport.read(problemFile()).size() + " saved"
         };
     }
 
@@ -1875,8 +1876,53 @@ public final class MainActivity extends Activity implements LocationListener {
                         case 39: showRouteAvoidance(); break;
                         case 40: showMapFreshness(); break;
                         case 41: showCrashReports(); break;
+                        case 42: showProblemReport(); break;
                         default: break;
         }
+    }
+
+    private String appVersionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "unknown"; }
+    }
+
+    private java.io.File problemFile() { return new java.io.File(getFilesDir(), "problem-reports.txt"); }
+
+    /** Settings → Report a problem (B10): only when parked and not guiding; kept on this phone, shared only on request. */
+    private void showProblemReport() {
+        final Location here = currentLocation;
+        final boolean speedKnown = here != null && here.hasSpeed();
+        if (!ProblemReport.canReport(active, speedKnown, speedKnown ? here.getSpeed() : 0)) {
+            Toast.makeText(this, "Reports are for when you are parked. Stop guidance and stop the car first.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final ProblemReport.Kind[] kinds = ProblemReport.Kind.values();
+        final String[] labels = new String[kinds.length];
+        for (int i = 0; i < kinds.length; i++) labels[i] = kinds[i].label;
+        new AlertDialog.Builder(this).setTitle("What went wrong?")
+                .setItems(labels, (d, which) -> {
+                    final android.widget.EditText note = new android.widget.EditText(this);
+                    note.setHint("Optional note (no names or addresses)");
+                    note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(ProblemReport.MAX_NOTE)});
+                    new AlertDialog.Builder(this).setTitle(kinds[which].label)
+                            .setMessage("Saved on this phone with today's date and this place rounded to about 100 m. No route, destination or times are kept. Nothing is sent unless you share it.")
+                            .setView(note)
+                            .setPositiveButton("Save", (d2, w2) -> {
+                                try {
+                                    ProblemReport.append(problemFile(), ProblemReport.format(kinds[which],
+                                            here == null ? Double.NaN : here.getLatitude(), here == null ? Double.NaN : here.getLongitude(),
+                                            note.getText().toString(), appVersionName(), System.currentTimeMillis()));
+                                    Toast.makeText(this, "Report saved", Toast.LENGTH_SHORT).show();
+                                } catch (java.io.IOException e) {
+                                    Toast.makeText(this, "Could not save the report", Toast.LENGTH_LONG).show();
+                                }
+                            })
+                            .setNegativeButton("Cancel", null).show();
+                })
+                .setNeutralButton("Share saved reports", (d, w) -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "DriveMate problem reports")
+                        .putExtra(Intent.EXTRA_TEXT, ProblemReport.export(ProblemReport.read(problemFile()))), "Share DriveMate problem reports")))
+                .setNegativeButton("Clear saved", (d, w) -> ProblemReport.clear(problemFile()))
+                .show();
     }
 
     /** Settings → Crash reports: opt-in, stored only on this phone; the driver chooses whether to share. */

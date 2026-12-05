@@ -203,10 +203,12 @@
     "complexity": 2,
     "risk": 1
    },
-   "why": "Defects reach developers only via the owner",
+   "why": "Defects reach developers only via the owner Done (5 Dec 2026): Settings -> Report a problem (ProblemReport); five kinds; allowed only when guidance is off and the car is under 1.5 m/s; record = UTC date, version, kind, one place rounded to about 100 m, short note; no route, track, destination or time of day; kept on the phone (newest 50), shared only on request. Simulation-verified (ProblemReportTest); not yet tried on a phone.",
    "acceptance_test": "Report screen reachable only when parked/after arrival; reports exported without precise journeys",
-   "status": "open",
-   "refs": []
+   "status": "done",
+   "refs": [
+    "app/src/test/java/com/drivemate/app/ProblemReportTest.java"
+   ]
   },
   {
    "id": "B11",
