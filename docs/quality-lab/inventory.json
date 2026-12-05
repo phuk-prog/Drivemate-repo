@@ -269,14 +269,26 @@
    "id": "route-vehicle",
    "area": "routing",
    "name": "Vehicle restrictions (height/weight/width), tolls, LEZ/ULEZ, congestion charge, EV routing",
-   "components": [],
-   "how": "Not implemented.",
-   "status": "missing",
-   "evidence": [],
+   "components": [
+    "RoutePreferences"
+   ],
+   "how": "Toll avoidance only: Settings -> Avoid roads -> Toll roads excludes ways mapped toll=yes from the route search (RoutePreferences, DmTileEngine). Untagged ways are not treated as tolled. No clean-air or congestion zones, no vehicle height/weight/width, no EV routing.",
+   "status": "incomplete",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RoutePreferencesTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TollAvoidanceRouteTest.java"
+    }
+   ],
    "weaknesses": [
-    "No vehicle profiles",
-    "No toll/zone awareness",
-    "No EV/charging routing"
+    "Toll avoidance depends on OSM toll=yes tags; no toll warning or cost on the route",
+    "No UK clean-air, ULEZ or congestion-charge zone data in the map pipeline",
+    "No vehicle height, weight or width restrictions",
+    "Not tried on a phone or on a real toll road (the Leicester test pack has none)"
    ],
    "competitor": {
     "strongest": "Sygic / CoPilot (vehicle), ABRP (EV), Google (tolls/zones)",
@@ -284,7 +296,7 @@
     "basis": "Features absent"
    },
    "better_technology": "",
-   "next": "Prioritise UK clean-air/congestion zones and tolls first (wide UK impact); vehicle profiles later"
+   "next": "Choose a legally usable zone source (government clean-air list or OSM low_emission_zone boundaries) and add zone warnings and avoidance"
   },
   {
    "id": "eta",

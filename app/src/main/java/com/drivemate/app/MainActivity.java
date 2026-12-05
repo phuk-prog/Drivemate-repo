@@ -1957,14 +1957,14 @@ public final class MainActivity extends Activity implements LocationListener {
             return;
         }
         RoutePreferences current=settingsRepository.routePreferences();
-        boolean[] selected={current.avoidMotorways,current.avoidFerries,current.avoidUnpaved};
+        boolean[] selected={current.avoidMotorways,current.avoidFerries,current.avoidUnpaved,current.avoidTolls};
         new AlertDialog.Builder(this).setTitle("Avoid roads")
-                .setMultiChoiceItems(new String[]{"Motorways and motorway links","Ferries","Mapped unpaved roads"},selected,
+                .setMultiChoiceItems(new String[]{"Motorways and motorway links","Ferries","Mapped unpaved roads","Toll roads (as mapped)"},selected,
                         (dialog,which,checked)->selected[which]=checked)
                 .setPositiveButton("Save",(dialog,which)->{
                     // Navigation or a pending preview may have started while this dialog was open.
                     if(active||routing||route!=null){Toast.makeText(this,"Clear the current route before changing avoidance",Toast.LENGTH_LONG).show();return;}
-                    settingsRepository.setRoutePreferences(new RoutePreferences(selected[0],selected[1],selected[2]));
+                    settingsRepository.setRoutePreferences(new RoutePreferences(selected[0],selected[1],selected[2],selected[3]));
                     setStatus("Road avoidance saved · applies to new routes and reroutes");
                 }).setNeutralButton("Details",(dialog,which)->new AlertDialog.Builder(this)
                     .setTitle("Mapped road avoidance")
