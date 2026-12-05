@@ -49,7 +49,7 @@ final class DetachedNavigation implements LocationHub.Sink {
     private final Runnable watchdog=new Runnable(){public void run(){
         if(!valid())return;
         Location fix=last;
-        if(fix!=null&&System.currentTimeMillis()-fix.getTime()>LocationThresholds.GPS_LOST_AFTER_MS&&!lost){
+        if(fix!=null&&LocationTime.ageMillis(fix)>LocationThresholds.GPS_LOST_AFTER_MS&&!lost){
             lost=true;suspend();say("GPS signal lost. Waiting for location.",VoiceQueue.STATUS);
         }
         worker.postDelayed(this,5000);
@@ -58,8 +58,8 @@ final class DetachedNavigation implements LocationHub.Sink {
     /** Time of the newest fix queued: a fix can arrive twice (location hub and screen); only newer ones count. */
     private final java.util.concurrent.atomic.AtomicLong queuedTime=new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE);
     @Override public void onFix(Location fix){
-        if(closed||fix==null)return;
-        long t=fix.getTime(),seen;
+        if(closed||!LocationTime.freshForRouting(fix))return;
+        long t=LocationTime.sampleMillis(fix),seen;
         do{seen=queuedTime.get();if(t<=seen)return;}while(!queuedTime.compareAndSet(seen,t));
         pendingFix.set(new Location(fix));scheduleDrain();
     }
@@ -73,7 +73,7 @@ final class DetachedNavigation implements LocationHub.Sink {
     @Override public void onProviderDisabled(String provider){if(!closed&&android.location.LocationManager.GPS_PROVIDER.equals(provider))worker.post(()->{if(valid()){suspend();}});}
     private void updateTrack(Location fix){
         if(fix.hasAccuracy()&&fix.getAccuracy()>30)return;
-        GeoMath.Point p=new GeoMath.Point(fix.getLatitude(),fix.getLongitude());long t=fix.getTime();
+        GeoMath.Point p=new GeoMath.Point(fix.getLatitude(),fix.getLongitude());long t=LocationTime.sampleMillis(fix);
         if(trackAnchor==null||t-trackAnchorAt>15000||t<trackAnchorAt){trackAnchor=p;trackAnchorAt=t;return;}
         if(GeoMath.distance(trackAnchor,p)>=25){trackBearing=GeoMath.bearingDegrees(trackAnchor,p);trackBearingAt=t;trackAnchor=p;trackAnchorAt=t;}
     }
@@ -87,10 +87,10 @@ final class DetachedNavigation implements LocationHub.Sink {
         if(!valid()||route==null||destination==null||route.points.size()<2)return;
         long wall=System.currentTimeMillis(),now=SystemClock.elapsedRealtime();
         float accuracy=fix.hasAccuracy()?fix.getAccuracy():101f;
-        if(!MapStartupPolicy.freshForRouting(fix.getLatitude(),fix.getLongitude(),fix.getTime(),wall,accuracy))return;
+        if(!LocationTime.freshForRouting(fix))return;
         if(!position.accept(NavigationPositionEngine.sample(fix),android.os.Build.VERSION.SDK_INT>=31?fix.isMock():fix.isFromMockProvider(),null).accepted)return;
         last=fix;updateTrack(fix);
-        if(wall-fix.getTime()>10000){suspend();return;}
+        if(!LocationTime.fresh(fix,10000)){suspend();return;}
         if(lost){lost=false;say("GPS signal restored.",VoiceQueue.STATUS);}
         NavigationFixProcessor.Result result=processor.evaluate(fix,now,wall,lastAttempt,lastRequest,failures,routing);
         // An arrival is published only after "You have arrived" is queued (the screen then ends the trip).
@@ -174,7 +174,7 @@ final class DetachedNavigation implements LocationHub.Sink {
             }
         },recovery?ReroutePolicy.RECOVERY_TIMEOUT_MS:90000);
         TomTomApi.Route old=route;TomTomApi.Destination target=destination;
-        double track=Double.isFinite(trackBearing)&&fix.getTime()-trackBearingAt<=10000?trackBearing:Double.NaN;
+        double track=Double.isFinite(trackBearing)&&LocationTime.sampleMillis(fix)-trackBearingAt<=10000?trackBearing:Double.NaN;
         double bearing=ReroutePolicy.planningBearing(fix.hasBearing(),fix.getBearing(),fix.hasBearingAccuracy(),fix.hasBearingAccuracy()?fix.getBearingAccuracyDegrees():0f,
                 fix.hasSpeed()?fix.getSpeed():Float.NaN,track);
         // Planned from where the car will be when the answer arrives, so the route does not begin behind it.
@@ -195,7 +195,7 @@ final class DetachedNavigation implements LocationHub.Sink {
         if(recovery)runtime.publishRouting(this,false,"Checking updated route");
         if(!valid()||route!=old||last==null||NavigationStartPolicy.previewOnly(candidate.provider))return;
         Location fix=last;
-        if(!NavigationStartPolicy.freshFix(fix.getLatitude(),fix.getLongitude(),fix.getTime(),System.currentTimeMillis(),fix.hasAccuracy()?fix.getAccuracy():101f))return;
+        if(!LocationTime.freshForRouting(fix)||!LocationTime.fresh(fix,15000))return;
         SessionRouting.Decision decision=SessionRouting.assess(false,true,old,candidate,start,fix,lostMatch,prefs.getInt("reroute_mode",1),System.currentTimeMillis());
         switch(decision.kind){
             case MOVED:

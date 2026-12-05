@@ -58,7 +58,8 @@ public class DmDrivingUiLabTest {
             });
             long deadline=SystemClock.elapsedRealtime()+5000;
             while(!activity.isDestroyed()&&SystemClock.elapsedRealtime()<deadline)SystemClock.sleep(50);
-            assertTrue(activity.isDestroyed());assertFalse("Recovery dialog must not outlive the screen",shown[0].isShowing());
+            ins.waitForIdleSync();
+            onMain(ins,()->{assertTrue(activity.isDestroyed());assertFalse("Recovery dialog must not outlive the screen",shown[0].isShowing());});
         }finally{settings.forgetTrip();onMain(ins,activity::finish);}
     }
     @Test public void repeatedSearchActionsSubmitOnlyOnce() throws Exception {
