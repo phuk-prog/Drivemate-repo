@@ -11,12 +11,15 @@ import org.json.*;
 
 /** Region packs from the app's pinned list or the signed daily map catalog (MapCatalog), downloaded on Wi-Fi
  * from immutable GitHub releases and installed only when every file matches its hash. Installed packs keep
- * working offline and without a catalog; newer versions replace them on Wi-Fi. No cross-pack routing inference. */
+ * working offline and without a catalog; newer versions replace them on Wi-Fi. A journey that spans neighbouring
+ * packs of one OSM source is searched over their verified join ({@link DmTileEngine#join}); never inferred. */
 final class NativeRegionPacks {
     static final String SOURCE="2c31f7d0c5c7280aee2130f38f7ebabb990626a8f5a208dba3c0279ada6c3164";
     static final int MAX_ARCHIVE=160_000_000,MAX_MANIFEST=2_000_000;
     /** Largest pack: one UK grid cell (0.5 x 0.3 degrees). */
     static final double MAX_W=.5,MAX_H=.3;
+    /** Most packs searched as one graph (memory and download bound). */
+    static final int MAX_JOIN=3;
     static final class Entry {
         final String id,tag,asset,sha,manifestSha,source;final int bytes;final double[] bounds;final JSONObject json;
         Entry(JSONObject j)throws Exception{this(j,SOURCE);}
@@ -33,6 +36,34 @@ final class NativeRegionPacks {
                 bounds[2]-bounds[0]>MAX_W||bounds[3]-bounds[1]>MAX_H)throw new IOException("Unsupported regional bounds");
         }
         boolean covers(GeoMath.Point p){return RouteMapPolicy.insideBounds(p,bounds);}
+    }
+    /** Entry bounds sit this far inside the pack's own extract (see validateManifest). */
+    static final double PAD=.002,ADJACENT=.01;
+    /** Packs of one source whose extracts share a border segment (a corner touch is not enough). */
+    static boolean adjacent(Entry a,Entry b){
+        if(!a.source.equals(b.source)||a.id.equals(b.id))return false;
+        double[] p=a.bounds,q=b.bounds;
+        double overlapX=Math.min(p[2],q[2])-Math.max(p[0],q[0]),overlapY=Math.min(p[3],q[3])-Math.max(p[1],q[1]);
+        boolean sideBySide=overlapY>.05&&overlapX>-ADJACENT,stacked=overlapX>.05&&overlapY>-ADJACENT;
+        return sideBySide||stacked;
+    }
+    /** Fewest packs, at most {@code max}, linking the pack around {@code from} to one around {@code to}, in order.
+     *  One entry when a single pack covers both; empty when none links them. Pure: only the entries given are used. */
+    static List<Entry> chain(Collection<Entry> pool,GeoMath.Point from,GeoMath.Point to,int max){
+        if(to==null)return Collections.emptyList();
+        List<Entry> sorted=new ArrayList<>(pool);sorted.sort(Comparator.comparing((Entry e)->e.id));
+        Map<String,List<Entry>> path=new HashMap<>();ArrayDeque<Entry> queue=new ArrayDeque<>();
+        for(Entry e:sorted)if(e.covers(from)){if(e.covers(to))return Collections.singletonList(e);path.put(e.id,Collections.singletonList(e));queue.add(e);}
+        while(!queue.isEmpty()){
+            Entry at=queue.poll();List<Entry> so=path.get(at.id);if(so.size()>=max)continue;
+            for(Entry next:sorted){
+                if(path.containsKey(next.id)||!adjacent(at,next))continue;
+                List<Entry> chain=new ArrayList<>(so);chain.add(next);path.put(next.id,chain);
+                if(next.covers(to))return chain;
+                queue.add(next);
+            }
+        }
+        return Collections.emptyList();
     }
     private final Context app;private final File root;
     NativeRegionPacks(Context context){app=context.getApplicationContext();root=new File(app.getFilesDir(),"native-regions");}
@@ -84,7 +115,7 @@ final class NativeRegionPacks {
         try{for(Entry e:updates()){if(!wifi())break;try{install(e,progress);done++;}catch(Exception oneFailed){}}}catch(Exception none){}
         return done;
     }
-    /** Install at most one reviewed catalog area covering the whole request. Never join separate graphs.
+    /** Install at most one reviewed catalog area covering the whole request. Neighbouring packs are joined only through DmTileEngine.join (below), never guessed.
      * Called off the UI thread before initial routing, or while idle after a fresh location. */
     void prepareCoverage(GeoMath.Point from,GeoMath.Point to,LocalRoutingPack.Progress progress)throws Exception{
         try{candidates(from,to);return;}catch(IOException missing){}
@@ -92,6 +123,15 @@ final class NativeRegionPacks {
         MapCatalog.refresh(app,false);
         Entry selected=null;
         for(Entry e:covering(from))if(to==null||e.covers(to)){selected=e;break;}
+        if(selected==null){
+            // No single pack holds both ends: fetch the neighbouring packs along the journey and search them joined.
+            List<Entry> corridor=chain(catalog(),from,to,MAX_JOIN);
+            if(corridor.size()>1){
+                for(Entry e:corridor){progress.update("Preparing routing map · "+e.id);install(e,progress);}
+                candidates(from,to);
+                return;
+            }
+        }
         if(selected==null)throw new IOException("No verified routing area is available for this journey yet. Display maps do not supply navigation data.");
         progress.update("Preparing routing map · "+selected.id);
         install(selected,progress);
@@ -135,20 +175,41 @@ final class NativeRegionPacks {
             OPEN.put(key,r);return r;
         }
     }
+    /** The chain's packs searched as one graph; cached per exact set of installed pack versions. */
+    DmUnifiedRegion openJoined(List<Entry> chain)throws Exception{
+        StringBuilder k=new StringBuilder("join");for(Entry e:chain)k.append('|').append(folder(e).getPath());
+        String key=k.toString();DmUnifiedRegion cached=OPEN.get(key);if(cached!=null)return cached;
+        synchronized(OPEN){
+            cached=OPEN.get(key);if(cached!=null)return cached;
+            List<DmTileEngine> engines=new ArrayList<>();List<double[]> boxes=new ArrayList<>();
+            for(Entry e:chain){
+                if(!e.source.equals(chain.get(0).source))throw new IOException("Packs come from different map sources");
+                DmUnifiedRegion part=open(e);engines.add(part.engine);
+                double[] b=e.bounds;boxes.add(new double[]{b[0]-PAD,b[1]-PAD,b[2]+PAD,b[3]+PAD});
+            }
+            DmUnifiedRegion r=new DmUnifiedRegion(DmTileEngine.join(engines),chain.get(0).source,boxes);
+            OPEN.put(key,r);return r;
+        }
+    }
     DmUnifiedRegion select(GeoMath.Point from,GeoMath.Point to)throws Exception{
         return candidates(from,to).get(0);
     }
     List<DmUnifiedRegion> candidates(GeoMath.Point from,GeoMath.Point to)throws Exception{
         List<RegionCandidates.Loader<DmUnifiedRegion>> regions=new ArrayList<>();
         if(RouteMapPolicy.insideStockport(from)&&(to==null||RouteMapPolicy.insideStockport(to)))regions.add(()->stockport(app));
-        // An independently compiled corridor pack may cover a journey that spans two
-        // smaller extracts. Never splice graph fragments or guess at a boundary.
+        // An independently compiled corridor pack may cover a journey that spans two smaller extracts.
         List<Entry> choices=new ArrayList<>();
         Map<String,Entry> newest=new HashMap<>();
         for(Entry e:installedEntries()){Entry old=newest.get(e.id);if(old==null||folder(e).lastModified()>folder(old).lastModified())newest.put(e.id,e);}
         for(Entry e:newest.values())if(e.covers(from)&&(to==null||e.covers(to)))choices.add(e);
         choices.sort(Comparator.comparingDouble((Entry e)->(e.bounds[2]-e.bounds[0])*(e.bounds[3]-e.bounds[1])).thenComparing(e->e.id));
         for(Entry e:choices)regions.add(()->open(e));
+        // Last resort: neighbouring installed packs of one source, joined. Tried after every single pack, and only
+        // when no single pack holds both ends (a route that merely leaves one pack falls through the boundary check).
+        if(to!=null){
+            List<Entry> joined=chain(newest.values(),from,to,MAX_JOIN);
+            if(joined.size()>1)regions.add(()->openJoined(joined));
+        }
         // A corrupt manifest in one area must not hide another independently verified covering area.
         return RegionCandidates.collect(regions,failure->failure instanceof IOException||failure instanceof JSONException);
     }
