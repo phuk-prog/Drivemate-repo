@@ -10,12 +10,14 @@ final class DriveSettingsRepository {
     SharedPreferences preferences(){return prefs;}
     RoutePreferences routePreferences(){
         return new RoutePreferences(prefs.getBoolean(RoutePreferences.MOTORWAYS_KEY,false),
-                prefs.getBoolean(RoutePreferences.FERRIES_KEY,false),prefs.getBoolean(RoutePreferences.UNPAVED_KEY,false));
+                prefs.getBoolean(RoutePreferences.FERRIES_KEY,false),prefs.getBoolean(RoutePreferences.UNPAVED_KEY,false),
+                prefs.getBoolean(RoutePreferences.TOLLS_KEY,false));
     }
     void setRoutePreferences(RoutePreferences options){
         prefs.edit().putBoolean(RoutePreferences.MOTORWAYS_KEY,options.avoidMotorways)
                 .putBoolean(RoutePreferences.FERRIES_KEY,options.avoidFerries)
-                .putBoolean(RoutePreferences.UNPAVED_KEY,options.avoidUnpaved).apply();
+                .putBoolean(RoutePreferences.UNPAVED_KEY,options.avoidUnpaved)
+                .putBoolean(RoutePreferences.TOLLS_KEY,options.avoidTolls).apply();
     }
     void rememberArea(double lat,double lon,long now){
         prefs.edit().putFloat("last_map_lat",(float)(Math.round(lat*100.0)/100.0))

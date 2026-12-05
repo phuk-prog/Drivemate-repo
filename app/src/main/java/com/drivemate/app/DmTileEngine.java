@@ -388,7 +388,7 @@ public final class DmTileEngine {
         if(!preferences.any())return true;
         JSONObject tags=tile.roadTags(way);
         if(tags==null)throw new RoutePreferences.UnavailableException();
-        return preferences.allows(tags.optString("highway"),tags.optString("route"),tags.optString("surface"),tags.optString("tracktype"));
+        return preferences.allows(tags.optString("highway"),tags.optString("route"),tags.optString("surface"),tags.optString("tracktype"),tags.optString("toll"));
     }
     static final double SNAP_RADIUS_METRES=350;
     /** Junctions tried at each end before giving up; the nearest can be in an isolated pocket. */
