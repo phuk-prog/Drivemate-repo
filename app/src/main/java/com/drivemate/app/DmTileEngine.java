@@ -81,40 +81,66 @@ public final class DmTileEngine {
     }
     /** True when this engine is a join of several packs. */
     public boolean isJoined(){return parts!=null;}
-    private JSONObject mergeParts(String k)throws Exception{
-        LinkedHashMap<Long,JSONArray> nodes=new LinkedHashMap<>();Map<Long,Set<String>> edgeSeen=new HashMap<>(),ruleSeen=new HashMap<>();
-        LinkedHashMap<Long,JSONArray> features=new LinkedHashMap<>();
-        JSONArray places=new JSONArray(),roadside=new JSONArray(),enforcement=new JSONArray();
-        Set<String> placeSeen=new HashSet<>();Set<Long> roadSeen=new HashSet<>(),enfSeen=new HashSet<>();
+    /** One tile of a joined engine: each pack's half is read as a normal (lazy) tile, then junctions are merged on the
+     *  working arrays and the big sections are merged only if something asks for them. */
+    private Tile mergeParts(String k)throws Exception{
+        List<Tile> halves=new ArrayList<>();List<Integer> lifts=new ArrayList<>();
         for(int pi=0;pi<parts.length;pi++){
             DmTileEngine part=parts[pi];if(!part.catalog.has(k))continue;
-            JSONObject d;synchronized(part){d=part.decode(k);}
-            long lift=((long)pi)<<PART_SHIFT;
-            JSONArray na=d.getJSONArray("nodes");
-            for(int i=0;i<na.length();i++){
-                JSONArray n=na.getJSONArray(i);long id=n.getLong(0);JSONArray have=nodes.get(id);
-                if(have==null){have=new JSONArray().put(id).put(n.get(1)).put(n.get(2)).put(new JSONArray()).put(new JSONArray());nodes.put(id,have);edgeSeen.put(id,new HashSet<>());ruleSeen.put(id,new HashSet<>());}
-                else if(have.getInt(1)!=n.getInt(1)||have.getInt(2)!=n.getInt(2))throw new IOException("Packs disagree about junction "+id);
-                JSONArray edges=have.getJSONArray(3),src=n.getJSONArray(3);
-                for(int j=0;j<src.length();j++){
-                    JSONArray e=src.getJSONArray(j);String sig=e.getLong(1)+":"+e.getString(2)+":"+e.getLong(3)+":"+e.getLong(4);
-                    if(!edgeSeen.get(id).add(sig))continue;
-                    edges.put(new JSONArray().put(e.getLong(0)+lift).put(e.get(1)).put(e.get(2)).put(e.get(3)).put(e.get(4)).put(e.get(5)));
-                }
-                JSONArray rl=have.getJSONArray(4),rs=n.getJSONArray(4);
-                for(int j=0;j<rs.length();j++)if(ruleSeen.get(id).add(rs.get(j).toString()))rl.put(rs.get(j));
-            }
-            JSONArray fa=d.getJSONArray("features");
-            for(int i=0;i<fa.length();i++){JSONArray f=fa.getJSONArray(i);JSONArray old=features.get(f.getLong(0));if(old==null||f.getJSONArray(2).length()>old.getJSONArray(2).length())features.put(f.getLong(0),f);}
-            JSONArray pl=d.getJSONArray("places");
-            for(int i=0;i<pl.length();i++){JSONArray r=pl.getJSONArray(i);if(placeSeen.add(r.toString()))places.put(r);}
-            JSONArray rn=d.optJSONArray("roadside_nodes");
-            if(rn!=null)for(int i=0;i<rn.length();i++){JSONArray r=rn.getJSONArray(i);if(roadSeen.add(r.getLong(0)))roadside.put(r);}
-            JSONArray en=d.optJSONArray("enforcement");
-            if(en!=null)for(int i=0;i<en.length();i++){JSONArray r=en.getJSONArray(i);if(enfSeen.add(r.getLong(0)))enforcement.put(r);}
+            Tile t;synchronized(part){t=part.fromVerified(k);}
+            halves.add(t);lifts.add(pi);
         }
-        if(nodes.isEmpty())throw new CoverageException("Road data outside downloaded coverage");
-        return new JSONObject().put("nodes",new JSONArray(nodes.values())).put("features",new JSONArray(features.values())).put("places",places).put("roadside_nodes",roadside).put("enforcement",enforcement);
+        if(halves.isEmpty())throw new CoverageException("Road data outside downloaded coverage");
+        LinkedHashMap<Long,long[]> shape=new LinkedHashMap<>();   // id -> {lat,lon}
+        Map<Long,List<long[]>> edgeRows=new HashMap<>();          // {eid,dst,way,len*1000,sec*1000}
+        Map<Long,List<String>> edgeCells=new HashMap<>();
+        Map<Long,Set<String>> edgeSeen=new HashMap<>(),ruleSeen=new HashMap<>();
+        Map<Long,List<long[]>> ruleRows=new HashMap<>();
+        for(int h=0;h<halves.size();h++){
+            long lift=((long)lifts.get(h))<<PART_SHIFT;
+            for(Node n:halves.get(h).nodes.values()){
+                n.parse();
+                long lat=Math.round(n.point.lat*1e6),lon=Math.round(n.point.lon*1e6);
+                long[] have=shape.get(n.id);
+                if(have==null){shape.put(n.id,new long[]{lat,lon});edgeRows.put(n.id,new ArrayList<>());edgeCells.put(n.id,new ArrayList<>());edgeSeen.put(n.id,new HashSet<>());ruleSeen.put(n.id,new HashSet<>());ruleRows.put(n.id,new ArrayList<>());}
+                else if(have[0]!=lat||have[1]!=lon)throw new IOException("Packs disagree about junction "+n.id);
+                for(int i=0;i<n.eId.length;i++){
+                    String sig=n.eDst[i]+":"+n.eCell[i]+":"+n.eWay[i]+":"+Math.round(n.eLen[i]*1000);
+                    if(!edgeSeen.get(n.id).add(sig))continue;
+                    edgeRows.get(n.id).add(new long[]{n.eId[i]+lift,n.eDst[i],n.eWay[i],Math.round(n.eLen[i]*1000),Math.round(n.eSec[i]*1000)});edgeCells.get(n.id).add(n.eCell[i]);
+                }
+                for(long[] r:n.nRules)if(ruleSeen.get(n.id).add(Arrays.toString(r)))ruleRows.get(n.id).add(r);
+            }
+        }
+        List<Node> merged=new ArrayList<>(shape.size());
+        for(Map.Entry<Long,long[]> e:shape.entrySet()){
+            long id=e.getKey();List<long[]> rows=edgeRows.get(id);int m=rows.size();
+            long[] eid=new long[m],dst=new long[m],way=new long[m];double[] len=new double[m],sec=new double[m];String[] cell=new String[m];
+            for(int i=0;i<m;i++){long[] r=rows.get(i);eid[i]=r[0];dst[i]=r[1];way[i]=r[2];len[i]=r[3]/1000.0;sec[i]=r[4]/1000.0;cell[i]=edgeCells.get(id).get(i);}
+            merged.add(new Node(id,(int)e.getValue()[0],(int)e.getValue()[1],k,eid,dst,cell,way,len,sec,ruleRows.get(id).toArray(new long[0][])));
+        }
+        final List<Tile> hs=halves;
+        return new Tile(merged,
+            new Lazy(()->unionByFirst(hs,0,true),-1),new Lazy(()->unionPlaces(hs),-1),
+            new Lazy(()->unionByFirst(hs,2,false),6000),new Lazy(()->unionByFirst(hs,3,false),1000),k);
+    }
+    /** Union of one section across halves, de-duplicated on each row's first element; for features the longer way geometry wins. */
+    private static JSONArray unionByFirst(List<Tile> halves,int section,boolean longer)throws JSONException{
+        LinkedHashMap<Long,JSONArray> rows=new LinkedHashMap<>();
+        for(Tile t:halves){
+            JSONArray a=section==0?t.features():section==2?t.roadsideNodes():t.enforcement();
+            if(a==null)continue;
+            for(int i=0;i<a.length();i++){
+                JSONArray r=a.getJSONArray(i);JSONArray old=rows.get(r.getLong(0));
+                if(old==null||longer&&r.getJSONArray(2).length()>old.getJSONArray(2).length())rows.put(r.getLong(0),r);
+            }
+        }
+        return new JSONArray(rows.values());
+    }
+    private static JSONArray unionPlaces(List<Tile> halves)throws JSONException{
+        JSONArray out=new JSONArray();Set<String> seen=new HashSet<>();
+        for(Tile t:halves){JSONArray a=t.places();for(int i=0;i<a.length();i++){JSONArray r=a.getJSONArray(i);if(seen.add(r.toString()))out.put(r);}}
+        return out;
     }
     static String key(double lat,double lon){return Math.floorDiv((int)Math.round(lat*1e6),CELL)+"_"+Math.floorDiv((int)Math.round(lon*1e6),CELL);}
     public Set<String> keys(){Set<String> out=new TreeSet<>();catalog.keys().forEachRemaining(out::add);return out;}
@@ -198,8 +224,12 @@ public final class DmTileEngine {
         Lazy(JSONArray v){this(v,-1);}
         Lazy(JSONArray v,int limit){value=v;this.limit=limit;}
         Lazy(String text,int limit){this.text=text;this.limit=limit;}
+        interface Source{JSONArray build()throws JSONException;}
+        private Source source;
+        Lazy(Source source,int limit){this.source=source;this.limit=limit;}
         JSONArray get()throws JSONException{
             if(value==null&&text!=null){value=new JSONArray(text);text=null;}
+            if(value==null&&source!=null){value=source.build();source=null;}
             if(value!=null&&limit>0&&value.length()>limit)throw new JSONException("Road intelligence exceeds cell budget");
             return value;
         }
@@ -238,16 +268,12 @@ public final class DmTileEngine {
         Tile old=cache.get(k);if(old!=null)return old;
         java.lang.ref.SoftReference<Tile> soft=kept.remove(k);Tile reused=soft==null?null:soft.get();
         if(reused!=null){putCache(k,reused);return reused;}
-        Tile t=parts!=null?new Tile(mergeParts(k),k):fromVerified(k);
+        Tile t=parts!=null?mergeParts(k):fromVerified(k);
         putCache(k,t);return t;
     }
     private Tile fromVerified(String k)throws Exception{
         byte[] decoded=decodeBytes(k);
         return binaryRouting?new Tile(BinaryRoutingTile.decode(decoded),k):Tile.fromText(decoded,k);
-    }
-    private JSONObject decode(String k)throws Exception{
-        byte[] decoded=decodeBytes(k);
-        return binaryRouting?BinaryRoutingTile.decode(decoded):new JSONObject(new String(decoded,java.nio.charset.StandardCharsets.UTF_8));
     }
     /** Reads, verifies the checksum of and gunzips one tile of this (single-pack) engine. */
     private byte[] decodeBytes(String k)throws Exception{
