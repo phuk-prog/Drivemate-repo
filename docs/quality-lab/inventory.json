@@ -589,7 +589,7 @@
     "MappedRoadside",
     "RouteRoadsideAwareness"
    ],
-   "how": "Mapped OSM enforcement relations only, never inferred; spoken after exact route association.",
+   "how": "Mapped OSM enforcement relations only, never inferred; spoken after exact route association. Free driving also warns once per mapped OSM speed camera ahead on the line of travel (FreeDriveCameras); no official UK camera list is openly licensed, so OSM is the only free source.",
    "status": "unverified",
    "evidence": [
     {
@@ -598,11 +598,20 @@
     },
     {
      "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/FreeDriveCamerasTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "tools/test_camera_coverage.py"
+    },
+    {
+     "kind": "unit",
      "ref": "app/src/test/java/com/drivemate/app/RouteRoadsideAwarenessTest.java"
     }
    ],
    "weaknesses": [
-    "OSM camera coverage in the UK is incomplete and unmeasured"
+    "OSM camera coverage in the UK is incomplete (Leicester pack: 15 cameras, 3 with a direction); tools/camera_coverage.py measures what is mapped, not what exists",
+    "Mobile and unmapped cameras are not warned about; no live camera data"
    ],
    "competitor": {
     "strongest": "Waze",
@@ -610,7 +619,7 @@
     "basis": "Not compared"
    },
    "better_technology": "",
-   "next": "Coverage measurement against a licensed/official list where legally available"
+   "next": "Compare mapped cameras with a licensed/official list only if one becomes legally available"
   },
   {
    "id": "lanes",

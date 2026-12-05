@@ -542,6 +542,27 @@ public final class DmTileEngine {
             return NativeRouteIntelligence.match(route.points,route.nodeIds,route.ways,new JSONArray(nodes.values()),new JSONArray(relations.values()));
         }finally{trimCache();}
     }
+    /** Mapped speed-camera node rows [id,lat_e6,lon_e6,tags] inside bounds {west,south,east,north}; tiles outside the pack are skipped. */
+    synchronized List<JSONArray> speedCameras(double[] bounds)throws Exception{
+        List<JSONArray> out=new ArrayList<>();Set<Long> seen=new HashSet<>();
+        try{
+            Set<String> have=keys();
+            int latLo=Math.floorDiv((int)Math.round(bounds[1]*1e6),CELL),latHi=Math.floorDiv((int)Math.round(bounds[3]*1e6),CELL);
+            int lonLo=Math.floorDiv((int)Math.round(bounds[0]*1e6),CELL),lonHi=Math.floorDiv((int)Math.round(bounds[2]*1e6),CELL);
+            for(int la=latLo;la<=latHi;la++)for(int lo=lonLo;lo<=lonHi;lo++){
+                String k=la+"_"+lo;if(!have.contains(k))continue;
+                JSONArray rows=load(k).roadsideNodes();if(rows==null)continue;
+                for(int i=0;i<rows.length();i++){
+                    JSONArray r=rows.getJSONArray(i);JSONObject t=r.optJSONObject(3);
+                    if(t==null||!"speed_camera".equals(t.optString("highway")))continue;
+                    double y=r.getLong(1)/1e6,x=r.getLong(2)/1e6;
+                    if(x<bounds[0]||x>bounds[2]||y<bounds[1]||y>bounds[3]||!seen.add(r.getLong(0)))continue;
+                    out.add(r);
+                }
+            }
+            return out;
+        }finally{trimCache();}
+    }
     private static void collectIntelligence(JSONArray input,Map<Long,JSONArray> out,int max)throws Exception{
         if(input==null)return;
         for(int i=0;i<input.length();i++){JSONArray row=input.getJSONArray(i);long id=row.getLong(0);JSONArray previous=out.putIfAbsent(id,row);

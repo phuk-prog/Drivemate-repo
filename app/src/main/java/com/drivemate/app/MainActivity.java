@@ -288,6 +288,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean advanceSpeedVoice = true;
     private double freeDriveBearing=Double.NaN;
     private final FreeDriveRoadMatch freeRoadMatch=new FreeDriveRoadMatch();
+    private final FreeDriveCameras freeCameras=new FreeDriveCameras();
     private NativeRegionalRouter.RoadContext freeRoadContext;
     private long freeContextRequestedAt;
     private int freeContextGeneration;
@@ -2961,7 +2962,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private void clearFreeRoadContext(){
         freeContextGeneration++;freeContextBusy=false;freeContextRequestedAt=0;freeRoadContext=null;
-        freeRoadMatch.reset();freeLastLimit=-1;freeLastLimitAt=0;freeAdvanceNode=-1;freeContextEndpoint="";
+        freeRoadMatch.reset();freeCameras.reset();freeLastLimit=-1;freeLastLimitAt=0;freeAdvanceNode=-1;freeContextEndpoint="";
         if(vectorMap!=null)vectorMap.setBrowseGeometry(null);
         if(speedCluster!=null)speedCluster.setLimit(-1);
     }
@@ -3016,6 +3017,14 @@ public final class MainActivity extends Activity implements LocationListener {
                 if(heads!=null){freeAdvanceNode=next.node;speak(heads);}
             }
         }
+        // Mapped speed cameras ahead on the line of travel (OSM locations only; not a claim of coverage).
+        FreeDriveCameras.Hit camera=FreeDriveCameras.ahead(freeRoadContext.cameras,point,fix.getBearing(),fix.getSpeed());
+        if(upcomingRoadsideText!=null){
+            upcomingRoadsideText.setVisibility(camera==null?View.GONE:View.VISIBLE);
+            if(camera!=null)upcomingRoadsideText.setText(camera.label(metricUnits));
+        }
+        if(camera!=null&&voiceMode!=DrivingVoicePolicy.SILENT&&speechReady&&navigationAudio!=null&&!voiceBusy()&&freeCameras.announce(camera))
+            speak("Mapped speed camera ahead.");
         setStatus(status);
         boolean speeding=fix.getSpeed()*2.2369362921>match.kmh/1.609344+speedToleranceMph;
         speedCluster.setLevel(speedLevel.update(SpeedClusterPolicy.classify(fix.getSpeed()*(metricUnits?3.6:2.2369362921),shown,SpeedClusterPolicy.tolerance(speedToleranceMph,metricUnits)),SystemClock.elapsedRealtime()));
