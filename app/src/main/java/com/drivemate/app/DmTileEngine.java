@@ -388,7 +388,7 @@ public final class DmTileEngine {
         if(!preferences.any())return true;
         JSONObject tags=tile.roadTags(way);
         if(tags==null)throw new RoutePreferences.UnavailableException();
-        return preferences.allows(tags.optString("highway"),tags.optString("route"),tags.optString("surface"),tags.optString("tracktype"));
+        return preferences.allows(tags.optString("highway"),tags.optString("route"),tags.optString("surface"),tags.optString("tracktype"),tags.optString("toll"));
     }
     static final double SNAP_RADIUS_METRES=350;
     /** Junctions tried at each end before giving up; the nearest can be in an isolated pocket. */
@@ -469,14 +469,16 @@ public final class DmTileEngine {
             }
         }throw new CoverageException("No connected route inside pilot limits");
     }
-    public synchronized List<JSONArray> search(String query,Set<String> cells)throws Exception{
+    public synchronized List<JSONArray> search(String query,Set<String> cells)throws Exception{return search(query,cells,20);}
+    /** Best matches first within each cell (see {@link PlacePrefixIndex#findRanked}), at most {@code limit} in total. */
+    synchronized List<JSONArray> search(String query,Set<String> cells,int limit)throws Exception{
         String q=query.trim().toLowerCase(Locale.ROOT);List<JSONArray> out=new ArrayList<>();
         if(q.length()<2)return out;
         for(String k:new TreeSet<>(cells)){
             checkCancelled();
-            if(out.size()>=20)break;
+            if(out.size()>=limit)break;
             Tile tile=load(k);
-            for(int i:tile.placeIndex().find(q,20-out.size()))out.add(tile.places().getJSONArray(i));
+            for(int i:tile.placeIndex().findRanked(q,limit-out.size()))out.add(tile.places().getJSONArray(i));
         }
         return out;
     }
@@ -540,6 +542,27 @@ public final class DmTileEngine {
                 Tile t=load(key);collectIntelligence(t.roadsideNodes(),nodes,6000);collectIntelligence(t.enforcement(),relations,1000);
             }
             return NativeRouteIntelligence.match(route.points,route.nodeIds,route.ways,new JSONArray(nodes.values()),new JSONArray(relations.values()));
+        }finally{trimCache();}
+    }
+    /** Mapped speed-camera node rows [id,lat_e6,lon_e6,tags] inside bounds {west,south,east,north}; tiles outside the pack are skipped. */
+    synchronized List<JSONArray> speedCameras(double[] bounds)throws Exception{
+        List<JSONArray> out=new ArrayList<>();Set<Long> seen=new HashSet<>();
+        try{
+            Set<String> have=keys();
+            int latLo=Math.floorDiv((int)Math.round(bounds[1]*1e6),CELL),latHi=Math.floorDiv((int)Math.round(bounds[3]*1e6),CELL);
+            int lonLo=Math.floorDiv((int)Math.round(bounds[0]*1e6),CELL),lonHi=Math.floorDiv((int)Math.round(bounds[2]*1e6),CELL);
+            for(int la=latLo;la<=latHi;la++)for(int lo=lonLo;lo<=lonHi;lo++){
+                String k=la+"_"+lo;if(!have.contains(k))continue;
+                JSONArray rows=load(k).roadsideNodes();if(rows==null)continue;
+                for(int i=0;i<rows.length();i++){
+                    JSONArray r=rows.getJSONArray(i);JSONObject t=r.optJSONObject(3);
+                    if(t==null||!"speed_camera".equals(t.optString("highway")))continue;
+                    double y=r.getLong(1)/1e6,x=r.getLong(2)/1e6;
+                    if(x<bounds[0]||x>bounds[2]||y<bounds[1]||y>bounds[3]||!seen.add(r.getLong(0)))continue;
+                    out.add(r);
+                }
+            }
+            return out;
         }finally{trimCache();}
     }
     private static void collectIntelligence(JSONArray input,Map<Long,JSONArray> out,int max)throws Exception{
@@ -674,12 +697,14 @@ public final class DmTileEngine {
         try{
             for(String k:keys()){
                 checkCancelled();
-                for(JSONArray row:search(query,Collections.singleton(k))){
+                for(JSONArray row:search(query,Collections.singleton(k),60)){
                     String identity=row.optString(0)+"|"+row.optInt(1)+"|"+row.optInt(2);
                     if(seen.add(identity))rows.add(row);
                 }
-                if(near!=null)rows.sort(java.util.Comparator.comparingDouble(row->GeoMath.distance(near,
-                        new GeoMath.Point(row.optInt(1)/1e6,row.optInt(2)/1e6))));
+                // Better text matches first; among equals the nearest to the driver (the cell order is arbitrary).
+                final AddressQuery parsed=AddressQuery.parse(query);
+                rows.sort(java.util.Comparator.<JSONArray>comparingInt(row->{String n=row.optString(0).toLowerCase(Locale.ROOT);return parsed.empty()?2:parsed.tier(n,AddressQuery.split(n));})
+                        .thenComparingDouble(row->near==null?0:GeoMath.distance(near,new GeoMath.Point(row.optInt(1)/1e6,row.optInt(2)/1e6))));
                 while(rows.size()>20)rows.remove(rows.size()-1);
                 seen.clear();
                 for(JSONArray row:rows)seen.add(row.optString(0)+"|"+row.optInt(1)+"|"+row.optInt(2));

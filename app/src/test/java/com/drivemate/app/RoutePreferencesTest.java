@@ -28,4 +28,16 @@ public class RoutePreferencesTest {
     @Test(expected=RoutePreferences.UnavailableException.class) public void missingClassificationCannotSilentlyPass()throws Exception{
         new RoutePreferences(true,false,false).allows("","","asphalt","");
     }
+    @Test public void tollAvoidanceExcludesOnlyWaysMappedAsTolled()throws Exception{
+        RoutePreferences p=new RoutePreferences(false,false,false,true);
+        assertTrue(p.any());
+        assertFalse(p.allows("motorway","","asphalt","","yes"));
+        assertFalse(p.allows("primary","","","","YES"));
+        assertTrue(p.allows("motorway","","asphalt","","no"));
+        assertTrue(p.allows("motorway","","asphalt","",""));   // untagged is not known to be tolled
+        assertTrue(p.allows("motorway","","asphalt",""));
+        assertTrue(new RoutePreferences(true,false,false).allows("primary","","","","yes")); // tolls only matter when asked
+        assertEquals("toll roads",p.summary());
+        assertEquals("motorways, toll roads",new RoutePreferences(true,false,false,true).summary());
+    }
 }

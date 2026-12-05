@@ -289,6 +289,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private double freeDriveBearing=Double.NaN;
     private final FreeDriveRoadMatch freeRoadMatch=new FreeDriveRoadMatch();
     private final EtaAccuracy etaAccuracy=new EtaAccuracy();
+    private final FreeDriveCameras freeCameras=new FreeDriveCameras();
     private NativeRegionalRouter.RoadContext freeRoadContext;
     private long freeContextRequestedAt;
     private int freeContextGeneration;
@@ -386,6 +387,10 @@ public final class MainActivity extends Activity implements LocationListener {
     private Button stopButton;
     private Button startButton;
     private Button saveButton;
+    private Button addStopButton;
+    /** Stops after the current destination (Phase 3.3). Guidance still has one destination at a time. */
+    private final TripStops tripStops = new TripStops();
+    private boolean addingStop, continuingStop, keepStopsOnStop;
     private Button repeatButton;
     private Button refreshButton;
     private Button unitsButton;
@@ -969,6 +974,11 @@ public final class MainActivity extends Activity implements LocationListener {
         saveButton.setVisibility(View.GONE);
         saveButton.setOnClickListener(v -> { cancelCountdown(); saveCurrentDestination(); });
         navActions.addView(saveButton);
+        addStopButton = chip("＋ Stop");
+        addStopButton.setContentDescription("Add another stop after this destination");
+        addStopButton.setVisibility(View.GONE);
+        addStopButton.setOnClickListener(v -> { cancelCountdown(); beginAddStop(); });
+        navActions.addView(addStopButton);
         previewParkingButton = chip("🅿 Nearby");
         previewParkingButton.setContentDescription("Find parking near the destination");
         previewParkingButton.setVisibility(View.GONE);
@@ -1727,7 +1737,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 "Auto-zoom · " + NavigationCamera.autoZoomName(autoZoom),
                 "Avoid roads · " + settingsRepository.routePreferences().summary(),
                 "Map freshness and updates",
-                "Crash reports · " + (settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false) ? "On (kept on this phone)" : "Off")
+                "Crash reports · " + (settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false) ? "On (kept on this phone)" : "Off"),
+                "Report a problem · " + ProblemReport.read(problemFile()).size() + " saved"
         };
     }
 
@@ -1876,8 +1887,53 @@ public final class MainActivity extends Activity implements LocationListener {
                         case 39: showRouteAvoidance(); break;
                         case 40: showMapFreshness(); break;
                         case 41: showCrashReports(); break;
+                        case 42: showProblemReport(); break;
                         default: break;
         }
+    }
+
+    private String appVersionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "unknown"; }
+    }
+
+    private java.io.File problemFile() { return new java.io.File(getFilesDir(), "problem-reports.txt"); }
+
+    /** Settings → Report a problem (B10): only when parked and not guiding; kept on this phone, shared only on request. */
+    private void showProblemReport() {
+        final Location here = currentLocation;
+        final boolean speedKnown = here != null && here.hasSpeed();
+        if (!ProblemReport.canReport(active, speedKnown, speedKnown ? here.getSpeed() : 0)) {
+            Toast.makeText(this, "Reports are for when you are parked. Stop guidance and stop the car first.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final ProblemReport.Kind[] kinds = ProblemReport.Kind.values();
+        final String[] labels = new String[kinds.length];
+        for (int i = 0; i < kinds.length; i++) labels[i] = kinds[i].label;
+        new AlertDialog.Builder(this).setTitle("What went wrong?")
+                .setItems(labels, (d, which) -> {
+                    final android.widget.EditText note = new android.widget.EditText(this);
+                    note.setHint("Optional note (no names or addresses)");
+                    note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(ProblemReport.MAX_NOTE)});
+                    new AlertDialog.Builder(this).setTitle(kinds[which].label)
+                            .setMessage("Saved on this phone with today's date and this place rounded to about 100 m. No route, destination or times are kept. Nothing is sent unless you share it.")
+                            .setView(note)
+                            .setPositiveButton("Save", (d2, w2) -> {
+                                try {
+                                    ProblemReport.append(problemFile(), ProblemReport.format(kinds[which],
+                                            here == null ? Double.NaN : here.getLatitude(), here == null ? Double.NaN : here.getLongitude(),
+                                            note.getText().toString(), appVersionName(), System.currentTimeMillis()));
+                                    Toast.makeText(this, "Report saved", Toast.LENGTH_SHORT).show();
+                                } catch (java.io.IOException e) {
+                                    Toast.makeText(this, "Could not save the report", Toast.LENGTH_LONG).show();
+                                }
+                            })
+                            .setNegativeButton("Cancel", null).show();
+                })
+                .setNeutralButton("Share saved reports", (d, w) -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "DriveMate problem reports")
+                        .putExtra(Intent.EXTRA_TEXT, ProblemReport.export(ProblemReport.read(problemFile()))), "Share DriveMate problem reports")))
+                .setNegativeButton("Clear saved", (d, w) -> ProblemReport.clear(problemFile()))
+                .show();
     }
 
     /** Settings → Crash reports: opt-in, stored only on this phone; the driver chooses whether to share. */
@@ -1903,14 +1959,14 @@ public final class MainActivity extends Activity implements LocationListener {
             return;
         }
         RoutePreferences current=settingsRepository.routePreferences();
-        boolean[] selected={current.avoidMotorways,current.avoidFerries,current.avoidUnpaved};
+        boolean[] selected={current.avoidMotorways,current.avoidFerries,current.avoidUnpaved,current.avoidTolls};
         new AlertDialog.Builder(this).setTitle("Avoid roads")
-                .setMultiChoiceItems(new String[]{"Motorways and motorway links","Ferries","Mapped unpaved roads"},selected,
+                .setMultiChoiceItems(new String[]{"Motorways and motorway links","Ferries","Mapped unpaved roads","Toll roads (as mapped)"},selected,
                         (dialog,which,checked)->selected[which]=checked)
                 .setPositiveButton("Save",(dialog,which)->{
                     // Navigation or a pending preview may have started while this dialog was open.
                     if(active||routing||route!=null){Toast.makeText(this,"Clear the current route before changing avoidance",Toast.LENGTH_LONG).show();return;}
-                    settingsRepository.setRoutePreferences(new RoutePreferences(selected[0],selected[1],selected[2]));
+                    settingsRepository.setRoutePreferences(new RoutePreferences(selected[0],selected[1],selected[2],selected[3]));
                     setStatus("Road avoidance saved · applies to new routes and reroutes");
                 }).setNeutralButton("Details",(dialog,which)->new AlertDialog.Builder(this)
                     .setTitle("Mapped road avoidance")
@@ -2962,7 +3018,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private void clearFreeRoadContext(){
         freeContextGeneration++;freeContextBusy=false;freeContextRequestedAt=0;freeRoadContext=null;
-        freeRoadMatch.reset();freeLastLimit=-1;freeLastLimitAt=0;freeAdvanceNode=-1;freeContextEndpoint="";
+        freeRoadMatch.reset();freeCameras.reset();freeLastLimit=-1;freeLastLimitAt=0;freeAdvanceNode=-1;freeContextEndpoint="";
         if(vectorMap!=null)vectorMap.setBrowseGeometry(null);
         if(speedCluster!=null)speedCluster.setLimit(-1);
     }
@@ -3017,6 +3073,14 @@ public final class MainActivity extends Activity implements LocationListener {
                 if(heads!=null){freeAdvanceNode=next.node;speak(heads);}
             }
         }
+        // Mapped speed cameras ahead on the line of travel (OSM locations only; not a claim of coverage).
+        FreeDriveCameras.Hit camera=FreeDriveCameras.ahead(freeRoadContext.cameras,point,fix.getBearing(),fix.getSpeed());
+        if(upcomingRoadsideText!=null){
+            upcomingRoadsideText.setVisibility(camera==null?View.GONE:View.VISIBLE);
+            if(camera!=null)upcomingRoadsideText.setText(camera.label(metricUnits));
+        }
+        if(camera!=null&&voiceMode!=DrivingVoicePolicy.SILENT&&speechReady&&navigationAudio!=null&&!voiceBusy()&&freeCameras.announce(camera))
+            speak("Mapped speed camera ahead.");
         setStatus(status);
         boolean speeding=fix.getSpeed()*2.2369362921>match.kmh/1.609344+speedToleranceMph;
         speedCluster.setLevel(speedLevel.update(SpeedClusterPolicy.classify(fix.getSpeed()*(metricUnits?3.6:2.2369362921),shown,SpeedClusterPolicy.tolerance(speedToleranceMph,metricUnits)),SystemClock.elapsedRealtime()));
@@ -3292,6 +3356,7 @@ public final class MainActivity extends Activity implements LocationListener {
                         + calculated.timeSeconds * 1000L)));
         startButton.setVisibility(NavigationStartPolicy.previewOnly(calculated.provider)?View.GONE:View.VISIBLE);
         saveButton.setVisibility(View.VISIBLE);
+        if (addStopButton != null) addStopButton.setVisibility(View.VISIBLE);
         if (previewParkingButton != null) previewParkingButton.setVisibility(NavigationStartPolicy.previewOnly(calculated.provider)?View.GONE:View.VISIBLE);
         saveButton.setText(places.isFavorite(destination) ? "★ Saved" : "★ Save");
         repeatButton.setVisibility(View.GONE);
@@ -3365,6 +3430,7 @@ public final class MainActivity extends Activity implements LocationListener {
         routeSummary.setVisibility(View.GONE);
         startButton.setVisibility(View.GONE);
         saveButton.setVisibility(View.GONE);
+        if (addStopButton != null) addStopButton.setVisibility(View.GONE);
         repeatButton.setVisibility(View.VISIBLE);
         refreshButton.setVisibility(View.VISIBLE);
         applyDrivingControls();
@@ -3453,13 +3519,19 @@ public final class MainActivity extends Activity implements LocationListener {
     private void selectDestination(TomTomApi.Destination selected,boolean keepPinWithoutFix) {
         boolean fresh=currentLocation!=null&&LocationTime.freshForRouting(currentLocation);
         if(!fresh&&!keepPinWithoutFix){
+            continuingStop=false;addingStop=false;
             // Selecting a destination must never silently use the remembered
             // startup map centre or an old system cached GPS measurement.
             requestFreshLocation();
             showError(gpsUnavailableMessage());
             return;
         }
-        if (route != null || active) stopNavigation(false);
+        final boolean continuing = continuingStop;
+        continuingStop = false;
+        if (addingStop && !continuing && destination != null) { addingStop = false; addStopAfterCurrent(selected); return; }
+        addingStop = false;
+        if (!continuing) tripStops.clear(); // choosing a new destination starts a new trip
+        if (route != null || active) { keepStopsOnStop = continuing; try { stopNavigation(false); } finally { keepStopsOnStop = false; } }
         setHomeVisible(false);
         pinAwaitingFix=null;
         destination = selected;
@@ -4472,6 +4544,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void stopNavigation(boolean arrived) {
+        if (!arrived && !keepStopsOnStop) tripStops.clear(); // ending guidance by hand drops the later stops
         pinAwaitingFix=null;
         try{EtaAccuracy.append(new java.io.File(getFilesDir(),"eta-accuracy.jsonl"),etaAccuracy.finish(arrived,SystemClock.elapsedRealtime(),route==null?0:Math.round(route.lengthMetres)));}catch(Exception ignored){}
         forgetUnfinishedTrip();
@@ -4528,6 +4601,7 @@ public final class MainActivity extends Activity implements LocationListener {
         setHomeVisible(true);
         startButton.setVisibility(View.GONE);
         saveButton.setVisibility(View.GONE);
+        if (addStopButton != null) addStopButton.setVisibility(View.GONE);
         if (previewParkingButton != null) previewParkingButton.setVisibility(View.GONE);
         repeatButton.setVisibility(View.GONE);
         refreshButton.setVisibility(View.GONE);
@@ -4547,7 +4621,7 @@ public final class MainActivity extends Activity implements LocationListener {
         distanceText.setText("Distance: —");
         etaText.setText("ETA: —");
         if (arrived) {
-            instructionText.setText("You have arrived at your destination.");
+            instructionText.setText(tripStops.hasNext() ? "You have arrived at this stop." : "You have arrived at your destination.");
             setStatus("Destination reached");
             // "You have arrived" is spoken by the engine, which decided the arrival.
         } else {
@@ -4560,7 +4634,42 @@ public final class MainActivity extends Activity implements LocationListener {
             if (currentLocation != null && currentLocation.hasSpeed() && currentLocation.getSpeed() < 0.5f
                     && LocationTime.ageMillis(currentLocation)<10000) showMapReview();
             else setStatus("Journey ended · map review available in Settings when parked");
-        } else if (offerParkedCar && !isFinishing()) offerSaveParkedCar();
+        } else if (TripStops.offerContinue(arrived, tripStops.hasNext()) && !isFinishing()) offerNextStop();
+        else if (offerParkedCar && !isFinishing()) offerSaveParkedCar();
+    }
+
+    /** "＋ Stop": the next place chosen is added after the current destination instead of replacing it. */
+    private void beginAddStop() {
+        if (destination == null) return;
+        addingStop = true;
+        destinationInput.setText("");
+        destinationInput.requestFocus();
+        setStatus("Search for the next stop · the current route stays as it is");
+    }
+
+    private void addStopAfterCurrent(TomTomApi.Destination stop) {
+        destinationInput.setText(destination.title, false);
+        destinationInput.dismissDropDown();
+        switch (tripStops.add(destination, stop)) {
+            case ADDED: setStatus("Stop added · " + tripStops.summary()); break;
+            case DUPLICATE: setStatus("That place is already on this trip"); break;
+            default: setStatus("A trip can have up to " + (TripStops.MAX_LATER + 1) + " stops"); break;
+        }
+    }
+
+    /** After arriving at a stop: continue to the next one only when the driver says so. */
+    private void offerNextStop() {
+        final TomTomApi.Destination next = tripStops.peek();
+        if (next == null) return;
+        new AlertDialog.Builder(this).setTitle("Next stop")
+                .setMessage("Continue to " + next.title + "?" + (tripStops.size() > 1 ? "\n" + tripStops.size() + " stops remain." : ""))
+                .setPositiveButton("Continue", (d, w) -> {
+                    TomTomApi.Destination n = tripStops.pop();
+                    if (n != null) { continuingStop = true; selectDestination(n); }
+                })
+                .setNegativeButton("Finish trip", (d, w) -> tripStops.clear())
+                .setOnCancelListener(d -> tripStops.clear())
+                .show();
     }
 
     private void setStatus(String message) {

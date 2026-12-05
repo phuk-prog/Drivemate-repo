@@ -240,33 +240,55 @@
    "id": "route-multistop",
    "area": "routing",
    "name": "Multi-stop journeys",
-   "components": [],
-   "how": "Not implemented.",
-   "status": "missing",
-   "evidence": [],
+   "components": [
+    "TripStops"
+   ],
+   "how": "Stops after the destination are queued (up to 4 more, via the + Stop button on the route preview). Guidance still works on one destination at a time: on arrival the driver is offered the next stop, and ending guidance or choosing another destination drops the rest.",
+   "status": "incomplete",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TripStopsTest.java"
+    }
+   ],
    "weaknesses": [
-    "No waypoints"
+    "No trip-wide distance or arrival time across all stops",
+    "Stops cannot be reordered or edited once added",
+    "Stops are kept in memory only, so they are lost if the app is closed",
+    "Not tried on a phone"
    ],
    "competitor": {
     "strongest": "Google Maps / TomTom GO",
-    "ours": "missing",
-    "basis": "Feature absent"
+    "ours": "inferior",
+    "basis": "Sequential legs with a prompt at each stop; competitors show one trip with reordering and a total ETA"
    },
    "better_technology": "",
-   "next": "Evaluate demand before building"
+   "next": "Show the whole-trip distance and time, allow reordering, and replay-test a three-stop trip on the CI emulator"
   },
   {
    "id": "route-vehicle",
    "area": "routing",
    "name": "Vehicle restrictions (height/weight/width), tolls, LEZ/ULEZ, congestion charge, EV routing",
-   "components": [],
-   "how": "Not implemented.",
-   "status": "missing",
-   "evidence": [],
+   "components": [
+    "RoutePreferences"
+   ],
+   "how": "Toll avoidance only: Settings -> Avoid roads -> Toll roads excludes ways mapped toll=yes from the route search (RoutePreferences, DmTileEngine). Untagged ways are not treated as tolled. No clean-air or congestion zones, no vehicle height/weight/width, no EV routing.",
+   "status": "incomplete",
+   "evidence": [
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/RoutePreferencesTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/TollAvoidanceRouteTest.java"
+    }
+   ],
    "weaknesses": [
-    "No vehicle profiles",
-    "No toll/zone awareness",
-    "No EV/charging routing"
+    "Toll avoidance depends on OSM toll=yes tags; no toll warning or cost on the route",
+    "No UK clean-air, ULEZ or congestion-charge zone data in the map pipeline",
+    "No vehicle height, weight or width restrictions",
+    "Not tried on a phone or on a real toll road (the Leicester test pack has none)"
    ],
    "competitor": {
     "strongest": "Sygic / CoPilot (vehicle), ABRP (EV), Google (tolls/zones)",
@@ -274,7 +296,7 @@
     "basis": "Features absent"
    },
    "better_technology": "",
-   "next": "Prioritise UK clean-air/congestion zones and tolls first (wide UK impact); vehicle profiles later"
+   "next": "Choose a legally usable zone source (government clean-air list or OSM low_emission_zone boundaries) and add zone warnings and avoidance"
   },
   {
    "id": "eta",
@@ -589,7 +611,7 @@
     "MappedRoadside",
     "RouteRoadsideAwareness"
    ],
-   "how": "Mapped OSM enforcement relations only, never inferred; spoken after exact route association.",
+   "how": "Mapped OSM enforcement relations only, never inferred; spoken after exact route association. Free driving also warns once per mapped OSM speed camera ahead on the line of travel (FreeDriveCameras); no official UK camera list is openly licensed, so OSM is the only free source.",
    "status": "unverified",
    "evidence": [
     {
@@ -598,11 +620,20 @@
     },
     {
      "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/FreeDriveCamerasTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "tools/test_camera_coverage.py"
+    },
+    {
+     "kind": "unit",
      "ref": "app/src/test/java/com/drivemate/app/RouteRoadsideAwarenessTest.java"
     }
    ],
    "weaknesses": [
-    "OSM camera coverage in the UK is incomplete and unmeasured"
+    "OSM camera coverage in the UK is incomplete (Leicester pack: 15 cameras, 3 with a direction); tools/camera_coverage.py measures what is mapped, not what exists",
+    "Mobile and unmapped cameras are not warned about; no live camera data"
    ],
    "competitor": {
     "strongest": "Waze",
@@ -610,7 +641,7 @@
     "basis": "Not compared"
    },
    "better_technology": "",
-   "next": "Coverage measurement against a licensed/official list where legally available"
+   "next": "Compare mapped cameras with a licensed/official list only if one becomes legally available"
   },
   {
    "id": "lanes",
@@ -973,7 +1004,7 @@
     "PlacePrefixIndex",
     "DriveMateProvider"
    ],
-   "how": "TomTom search online; offline name search over installed packs; UK postcode normalisation.",
+   "how": "TomTom search online; offline address search over installed packs from free OSM addresses: any word order, road/street abbreviations, house number must match exactly, postcode with or without space, ranked results; no confident match means address not found (never guessed). tools/address_coverage.py reports per-region address coverage.",
    "status": "adequate",
    "evidence": [
     {
@@ -986,12 +1017,21 @@
     },
     {
      "kind": "unit",
+     "ref": "app/src/test/java/com/drivemate/app/AddressSearchRankedTest.java"
+    },
+    {
+     "kind": "unit",
+     "ref": "tools/test_address_coverage.py"
+    },
+    {
+     "kind": "unit",
      "ref": "app/src/test/java/com/drivemate/app/TomTomArrivalSearchTest.java"
     }
    ],
    "weaknesses": [
     "Offline search only covers installed packs",
-    "No full UK address index offline"
+    "OSM address coverage is partial (Leicester pack: about 38% of buildings carry a house number or name)",
+    "City or town words not in the row text (e.g. 'high st leicester') return nothing"
    ],
    "competitor": {
     "strongest": "Google Maps",
