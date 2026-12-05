@@ -288,6 +288,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean advanceSpeedVoice = true;
     private double freeDriveBearing=Double.NaN;
     private final FreeDriveRoadMatch freeRoadMatch=new FreeDriveRoadMatch();
+    private final EtaAccuracy etaAccuracy=new EtaAccuracy();
     private NativeRegionalRouter.RoadContext freeRoadContext;
     private long freeContextRequestedAt;
     private int freeContextGeneration;
@@ -1043,7 +1044,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
         homePanel = new LinearLayout(this);
         homePanel.setOrientation(LinearLayout.VERTICAL);
-        homePanel.setPadding(dp(13), dp(12), dp(13), dp(10));
+        homePanel.setPadding(dp(12), dp(8), dp(12), dp(8));
         homePanel.setBackground(rounded(DARK, 23));
         homePanel.setElevation(dp(9));
         musicHomeBar = musicBar();
@@ -1075,7 +1076,7 @@ public final class MainActivity extends Activity implements LocationListener {
         TextView recentTitle = text("RECENT", 12, Color.rgb(189, 227, 239), true);
         recentTitle.setLetterSpacing(.07f);
         LinearLayout.LayoutParams recentHeaderPos = new LinearLayout.LayoutParams(-1, -2);
-        recentHeaderPos.topMargin = dp(10);
+        recentHeaderPos.topMargin = dp(6);
         homePanel.addView(recentTitle, recentHeaderPos);
 
         ScrollView recentScroll = new ScrollView(this);
@@ -1084,8 +1085,8 @@ public final class MainActivity extends Activity implements LocationListener {
         recentList = new LinearLayout(this);
         recentList.setOrientation(LinearLayout.VERTICAL);
         recentScroll.addView(recentList);
-        // Three visible recents; the list scrolls for the rest (up to 8 stored).
-        LinearLayout.LayoutParams recentPos = new LinearLayout.LayoutParams(-1, dp(138));
+        // Two recents and a peek of the third (shows it scrolls); up to 8 stored. Compact to leave more map (B20).
+        LinearLayout.LayoutParams recentPos = new LinearLayout.LayoutParams(-1, dp(100));
         recentPos.topMargin = dp(2);
         homePanel.addView(recentScroll, recentPos);
         // Parking actions live in Settings, not on the home screen.
@@ -3374,6 +3375,7 @@ public final class MainActivity extends Activity implements LocationListener {
         mapReview.clear(); comparisonRoute=null; comparisonBusy=false; comparisonRequestedAt=0; reviewGeneration++; requestComparison();
         guidancePositionConfirmed=false;joiningRoute=false;lastJoinCameraAt=-1;
         nextInstruction="";
+        if(!resumingTrip)etaAccuracy.begin(route.timeSeconds,SystemClock.elapsedRealtime());else etaAccuracy.cancel();
         if(!resumingTrip){say("Navigation started.");navigationRuntime.speedChanges.reset();navigationRuntime.roadside.reset();}
         else navigationRuntime.speedChanges.clearEntry();
         resumingTrip=false;
@@ -4471,6 +4473,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private void stopNavigation(boolean arrived) {
         pinAwaitingFix=null;
+        try{EtaAccuracy.append(new java.io.File(getFilesDir(),"eta-accuracy.jsonl"),etaAccuracy.finish(arrived,SystemClock.elapsedRealtime(),route==null?0:Math.round(route.lengthMetres)));}catch(Exception ignored){}
         forgetUnfinishedTrip();
         cancelCountdown();
         clearLiveIncidents();

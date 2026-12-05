@@ -49,6 +49,10 @@ for scale in 1.0 2.0; do
   python3 tools/ci_runner.py instrument --name unified-zoom-test --class com.drivemate.app.AccessibilityAuditTest --log "unified-zoom-results/a11y-$scale.txt" --timeout 900 || true
   adb logcat -d -s A11yAudit | grep -E 'RESULT|ISSUE' | tail -40 || true
 done
+# Landscape audit (4.2): same checks after rotating; report-only like the portrait run.
+adb shell am force-stop com.drivemate.android.mapzoom
+python3 tools/ci_runner.py instrument --name unified-zoom-test --class com.drivemate.app.AccessibilityAuditLandscapeTest --log "unified-zoom-results/a11y-landscape.txt" --timeout 900 || true
+adb logcat -d -s A11yAudit | grep -E 'LANDSCAPE' | tail -40 || true
 adb shell settings put system font_scale 1.0
 adb pull /sdcard/Android/data/com.drivemate.android.mapzoom/files/a11y unified-zoom-results/ || true
 # Drive lab: scripted drives through the real app with driver-facing checks; frames printed for review.
