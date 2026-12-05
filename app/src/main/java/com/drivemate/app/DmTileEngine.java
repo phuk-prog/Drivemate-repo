@@ -119,8 +119,13 @@ public final class DmTileEngine {
     static String key(double lat,double lon){return Math.floorDiv((int)Math.round(lat*1e6),CELL)+"_"+Math.floorDiv((int)Math.round(lon*1e6),CELL);}
     public Set<String> keys(){Set<String> out=new TreeSet<>();catalog.keys().forEachRemaining(out::add);return out;}
     static final class Node{
-        final long id;final GeoMath.Point point;final JSONArray edges,rules;final String cell;
+        final long id;final GeoMath.Point point;private final JSONArray edges,rules;final String cell;
         Node(JSONArray a,String cell)throws JSONException{id=a.getLong(0);point=new GeoMath.Point(a.getInt(1)/1e6,a.getInt(2)/1e6);edges=a.getJSONArray(3);rules=a.getJSONArray(4);this.cell=cell;}
+        /** A junction read straight from tile text: edges and rules are already in their working arrays. */
+        Node(long id,int lat,int lon,String cell,long[] eId,long[] eDst,String[] eCell,long[] eWay,double[] eLen,double[] eSec,long[][] nRules){
+            this.id=id;point=new GeoMath.Point(lat/1e6,lon/1e6);edges=null;rules=null;this.cell=cell;
+            this.eDst=eDst;this.eWay=eWay;this.eCell=eCell;this.eLen=eLen;this.eSec=eSec;this.nRules=nRules;this.eId=eId;
+        }
         // Edges and turn rules read out of the JSON once, on first use by the route search (the hot loop).
         long[] eId,eDst,eWay;String[] eCell;double[] eLen,eSec;long[][] nRules;
         synchronized void parse()throws JSONException{
@@ -133,11 +138,18 @@ public final class DmTileEngine {
         }
     }
     static final class Tile{
-        final Map<Long,Node> nodes=new HashMap<>();final JSONArray features,places,roadsideNodes,enforcement;
+        final Map<Long,Node> nodes=new HashMap<>();
+        /** Big sections (road geometry and tags, places, roadside records) are parsed only when something asks for them:
+         *  routing needs just the junction graph, and these were about two thirds of every tile's JSON. */
+        private final Lazy features,places,roadsideNodes,enforcement;
+        JSONArray features()throws JSONException{return features.get();}
+        JSONArray places()throws JSONException{return places.get();}
+        JSONArray roadsideNodes()throws JSONException{return roadsideNodes.get();}
+        JSONArray enforcement()throws JSONException{return enforcement.get();}
         private PlacePrefixIndex placeIndex;
         private Map<Long,JSONObject> roadTags;
         JSONObject roadTags(long way)throws JSONException{
-            if(roadTags==null){roadTags=new HashMap<>();for(int i=0;i<features.length();i++){JSONArray f=features.getJSONArray(i);roadTags.put(f.getLong(0),f.getJSONObject(1));}}
+            if(roadTags==null){roadTags=new HashMap<>();JSONArray all=features();for(int i=0;i<all.length();i++){JSONArray f=all.getJSONArray(i);roadTags.put(f.getLong(0),f.getJSONObject(1));}}
             return roadTags.get(way);
         }
         private Node[] latitudeIndex;
@@ -148,18 +160,77 @@ public final class DmTileEngine {
         int lowerLatitude(double latitude){Node[] a=latitudeIndex();int lo=0,hi=a.length;while(lo<hi){int mid=(lo+hi)>>>1;if(a[mid].point.lat<latitude)lo=mid+1;else hi=mid;}return lo;}
         PlacePrefixIndex placeIndex()throws Exception{
             if(placeIndex==null){
-                String[] names=new String[places.length()],postcodes=new String[names.length];
+                JSONArray places=places();String[] names=new String[places.length()],postcodes=new String[names.length];
                 for(int i=0;i<names.length;i++){if((i&255)==0)checkCancelled();JSONArray row=places.getJSONArray(i);names[i]=row.getString(0);postcodes[i]=row.length()>4?row.optString(4):null;}
                 placeIndex=new PlacePrefixIndex(names,postcodes);
             }
             return placeIndex;
         }
         Tile(JSONObject data,String key)throws Exception{
-            JSONArray a=data.getJSONArray("nodes");if(a.length()>MAX_NODES)throw new IOException("Tile graph exceeds pilot bounds");
+            this(data.getJSONArray("nodes"),new Lazy(data.getJSONArray("features")),new Lazy(data.getJSONArray("places")),new Lazy(data.optJSONArray("roadside_nodes"),6000),new Lazy(data.optJSONArray("enforcement"),1000),key);
+        }
+        /** Decoded JSON text: only the nodes are parsed now. Falls back to a full parse for anything unusual. */
+        static Tile fromText(byte[] text,String key)throws Exception{
+            Map<String,int[]> top=splitTop(text);
+            if(top==null||!top.containsKey("nodes")||!top.containsKey("features")||!top.containsKey("places"))return new Tile(new JSONObject(new String(text,java.nio.charset.StandardCharsets.UTF_8)),key);
+            int[] nr=top.get("nodes");List<Node> fast=NodeText.parse(text,nr[0],nr[1],key);
+            if(fast!=null)return new Tile(fast,new Lazy(slice(text,top.get("features")),-1),new Lazy(slice(text,top.get("places")),-1),
+                top.containsKey("roadside_nodes")?new Lazy(slice(text,top.get("roadside_nodes")),6000):new Lazy((JSONArray)null,6000),
+                top.containsKey("enforcement")?new Lazy(slice(text,top.get("enforcement")),1000):new Lazy((JSONArray)null,1000),key);
+            return new Tile(new JSONArray(slice(text,nr)),new Lazy(slice(text,top.get("features")),-1),new Lazy(slice(text,top.get("places")),-1),
+                top.containsKey("roadside_nodes")?new Lazy(slice(text,top.get("roadside_nodes")),6000):new Lazy((JSONArray)null,6000),
+                top.containsKey("enforcement")?new Lazy(slice(text,top.get("enforcement")),1000):new Lazy((JSONArray)null,1000),key);
+        }
+        private Tile(List<Node> list,Lazy features,Lazy places,Lazy roadside,Lazy enforcement,String key)throws Exception{
+            if(list.size()>MAX_NODES)throw new IOException("Tile graph exceeds pilot bounds");
+            for(Node n:list)if(!key.equals(DmTileEngine.key(n.point.lat,n.point.lon))||nodes.put(n.id,n)!=null)throw new IOException("Wrong tile node");
+            this.features=features;this.places=places;roadsideNodes=roadside;this.enforcement=enforcement;
+        }
+        private Tile(JSONArray a,Lazy features,Lazy places,Lazy roadside,Lazy enforcement,String key)throws Exception{
+            if(a.length()>MAX_NODES)throw new IOException("Tile graph exceeds pilot bounds");
             for(int i=0;i<a.length();i++){Node n=new Node(a.getJSONArray(i),key);if(!key.equals(DmTileEngine.key(n.point.lat,n.point.lon))||nodes.put(n.id,n)!=null)throw new IOException("Wrong tile node");}
-            features=data.getJSONArray("features");places=data.getJSONArray("places");
-            roadsideNodes=data.optJSONArray("roadside_nodes");enforcement=data.optJSONArray("enforcement");
-            if(roadsideNodes!=null&&roadsideNodes.length()>6000||enforcement!=null&&enforcement.length()>1000)throw new IOException("Road intelligence exceeds cell budget");
+            this.features=features;this.places=places;roadsideNodes=roadside;this.enforcement=enforcement;
+        }
+    }
+    /** A JSON array parsed on first use. A limit above zero is the most rows allowed (checked when parsed). */
+    static final class Lazy{
+        private String text;private JSONArray value;private final int limit;
+        Lazy(JSONArray v){this(v,-1);}
+        Lazy(JSONArray v,int limit){value=v;this.limit=limit;}
+        Lazy(String text,int limit){this.text=text;this.limit=limit;}
+        JSONArray get()throws JSONException{
+            if(value==null&&text!=null){value=new JSONArray(text);text=null;}
+            if(value!=null&&limit>0&&value.length()>limit)throw new JSONException("Road intelligence exceeds cell budget");
+            return value;
+        }
+    }
+    private static String slice(byte[] b,int[] r){return new String(b,r[0],r[1]-r[0],java.nio.charset.StandardCharsets.UTF_8);}
+    /** Byte ranges of the values of a JSON object's top-level keys, without building any objects; null when the text is not a plain object. */
+    static Map<String,int[]> splitTop(byte[] b){
+        int n=b.length,i=0;while(i<n&&b[i]<=' ')i++;
+        if(i>=n||b[i]!='{')return null;i++;
+        Map<String,int[]> out=new HashMap<>();
+        while(true){
+            while(i<n&&b[i]<=' ')i++;
+            if(i>=n)return null;
+            if(b[i]=='}')return out;
+            if(b[i]==',')i++;
+            while(i<n&&b[i]<=' ')i++;
+            if(i>=n||b[i]!='"')return null;
+            int ks=++i;while(i<n&&b[i]!='"'){if(b[i]=='\\')return null;i++;}
+            if(i>=n)return null;String key=new String(b,ks,i-ks,java.nio.charset.StandardCharsets.UTF_8);i++;
+            while(i<n&&b[i]<=' ')i++;
+            if(i>=n||b[i]!=':')return null;i++;
+            while(i<n&&b[i]<=' ')i++;
+            int start=i,depth=0;boolean str=false;
+            for(;i<n;i++){
+                byte c=b[i];
+                if(str){if(c=='\\')i++;else if(c=='"')str=false;continue;}
+                if(c=='"')str=true;else if(c=='['||c=='{')depth++;else if(c==']'||c=='}'){if(depth==0)break;depth--;}else if(c==','&&depth==0)break;
+            }
+            if(i>=n||str||depth!=0)return null;
+            int end=i;while(end>start&&b[end-1]<=' ')end--;
+            out.put(key,new int[]{start,end});
         }
     }
     private Tile load(String k)throws Exception{
@@ -167,11 +238,19 @@ public final class DmTileEngine {
         Tile old=cache.get(k);if(old!=null)return old;
         java.lang.ref.SoftReference<Tile> soft=kept.remove(k);Tile reused=soft==null?null:soft.get();
         if(reused!=null){putCache(k,reused);return reused;}
-        Tile t=new Tile(parts!=null?mergeParts(k):decode(k),k);
+        Tile t=parts!=null?new Tile(mergeParts(k),k):fromVerified(k);
         putCache(k,t);return t;
     }
-    /** Reads, verifies and decodes one tile of this (single-pack) engine. */
+    private Tile fromVerified(String k)throws Exception{
+        byte[] decoded=decodeBytes(k);
+        return binaryRouting?new Tile(BinaryRoutingTile.decode(decoded),k):Tile.fromText(decoded,k);
+    }
     private JSONObject decode(String k)throws Exception{
+        byte[] decoded=decodeBytes(k);
+        return binaryRouting?BinaryRoutingTile.decode(decoded):new JSONObject(new String(decoded,java.nio.charset.StandardCharsets.UTF_8));
+    }
+    /** Reads, verifies the checksum of and gunzips one tile of this (single-pack) engine. */
+    private byte[] decodeBytes(String k)throws Exception{
         JSONObject meta=catalog.optJSONObject(k);if(meta==null)throw new CoverageException("Road data outside downloaded coverage");
         if(!k.matches("-?[0-9]+_-?[0-9]+")||!(k+".dmt.gz").equals(meta.getString("name")))throw new IOException("Unsafe tile name");
         int bytes=meta.getInt("bytes");if(bytes<=0||bytes>8_000_000)throw new IOException("Oversized tile");
@@ -180,7 +259,7 @@ public final class DmTileEngine {
         // Verify the exact bytes on every storage reload, not just a previously seen expected digest.
         if(raw.length!=bytes||!sha(raw).equals(expected))throw new IOException("Tile checksum mismatch");
         byte[] decoded=read(new GZIPInputStream(new ByteArrayInputStream(raw)),24_000_000);
-        return binaryRouting?BinaryRoutingTile.decode(decoded):new JSONObject(new String(decoded,java.nio.charset.StandardCharsets.UTF_8));
+        return decoded;
     }
     private void putCache(String k,Tile t)throws CoverageException{
         if(cache.size()>=MAX_TILES){Iterator<Map.Entry<String,Tile>> it=cache.entrySet().iterator();boolean removed=false;
@@ -225,10 +304,11 @@ public final class DmTileEngine {
     /** Bearings from a junction to the far end of each of its usable exits. */
     private double[] exitBearings(Node n,Set<String> allowed,RoutePreferences preferences)throws Exception{
         List<Double> out=new ArrayList<>();
-        for(int i=0;i<n.edges.length();i++){
-            JSONArray e=n.edges.getJSONArray(i);String cell=e.getString(2);
-            if((allowed!=null&&!allowed.contains(cell))||!catalog.has(cell)||preferences.any()&&!edgeAllowed(load(n.cell),e.getLong(3),preferences))continue;
-            Node far=load(cell).nodes.get(e.getLong(1));if(far==null)continue;
+        n.parse();
+        for(int i=0;i<n.eId.length;i++){
+            String cell=n.eCell[i];
+            if((allowed!=null&&!allowed.contains(cell))||!catalog.has(cell)||preferences.any()&&!edgeAllowed(load(n.cell),n.eWay[i],preferences))continue;
+            Node far=load(cell).nodes.get(n.eDst[i]);if(far==null)continue;
             out.add(GeoMath.bearingDegrees(n.point,far.point));
         }
         double[] r=new double[out.size()];for(int i=0;i<r.length;i++)r[i]=out.get(i);return r;
@@ -252,8 +332,9 @@ public final class DmTileEngine {
             nearby.put(k,load(k));
         }
         Set<Long> incoming=new HashSet<>();
-        if(!origin)for(Tile tile:nearby.values())for(Node n:tile.nodes.values())for(int i=0;i<n.edges.length();i++){
-            JSONArray e=n.edges.getJSONArray(i);if(nearby.containsKey(e.getString(2))&&edgeAllowed(tile,e.getLong(3),preferences))incoming.add(e.getLong(1));
+        if(!origin)for(Tile tile:nearby.values())for(Node n:tile.nodes.values()){
+            n.parse();
+            for(int i=0;i<n.eId.length;i++)if(nearby.containsKey(n.eCell[i])&&edgeAllowed(tile,n.eWay[i],preferences))incoming.add(n.eDst[i]);
         }
         List<Object[]> found=new ArrayList<>();   // {score, node}
         for(Tile tile:nearby.values()){
@@ -262,7 +343,7 @@ public final class DmTileEngine {
             for(int candidate=tile.lowerLatitude(p.lat-delta);candidate<sorted.length&&sorted[candidate].point.lat<=p.lat+delta;candidate++){
             Node n=sorted[candidate];checkCancelled();
             if(origin){
-                boolean hasExit=false;for(int i=0;i<n.edges.length();i++){JSONArray e=n.edges.getJSONArray(i);if((allowed==null||allowed.contains(e.getString(2)))&&edgeAllowed(tile,e.getLong(3),preferences)){hasExit=true;break;}}
+                boolean hasExit=false;n.parse();for(int i=0;i<n.eId.length;i++){if((allowed==null||allowed.contains(n.eCell[i]))&&edgeAllowed(tile,n.eWay[i],preferences)){hasExit=true;break;}}
                 if(!hasExit)continue;
             }else if(!incoming.contains(n.id))continue;
             double d=GeoMath.distance(p,n.point);if(d>=SNAP_RADIUS_METRES)continue;double score=d;
@@ -369,12 +450,12 @@ public final class DmTileEngine {
             checkCancelled();
             if(out.size()>=20)break;
             Tile tile=load(k);
-            for(int i:tile.placeIndex().find(q,20-out.size()))out.add(tile.places.getJSONArray(i));
+            for(int i:tile.placeIndex().find(q,20-out.size()))out.add(tile.places().getJSONArray(i));
         }
         return out;
     }
     public synchronized List<JSONArray> features(Set<String> cells)throws Exception{
-        Map<Long,JSONArray> out=new LinkedHashMap<>();for(String k:new TreeSet<>(cells)){JSONArray a=load(k).features;for(int i=0;i<a.length();i++){JSONArray row=a.getJSONArray(i);out.put(row.getLong(0),row);}}return new ArrayList<>(out.values());
+        Map<Long,JSONArray> out=new LinkedHashMap<>();for(String k:new TreeSet<>(cells)){JSONArray a=load(k).features();for(int i=0;i<a.length();i++){JSONArray row=a.getJSONArray(i);out.put(row.getLong(0),row);}}return new ArrayList<>(out.values());
     }
     /** Display-only bounded scan. Release graph and unrelated tile JSON before converting to GPU features.
      * Complete original ways are retained, never simplified or clipped to the viewport. */
@@ -397,7 +478,7 @@ public final class DmTileEngine {
         Map<Long,JSONArray> result=new LinkedHashMap<>();int vertices=0;
         try{
             for(String k:use){
-                JSONArray rows=load(k).features;
+                JSONArray rows=load(k).features();
                 for(int i=0;i<rows.length();i++){
                     JSONArray row=rows.getJSONArray(i);long id=row.getLong(0);
                     if(result.containsKey(id))continue;
@@ -430,7 +511,7 @@ public final class DmTileEngine {
         
         try{
             for(String key:new TreeSet<>(route.cells)){
-                Tile t=load(key);collectIntelligence(t.roadsideNodes,nodes,6000);collectIntelligence(t.enforcement,relations,1000);
+                Tile t=load(key);collectIntelligence(t.roadsideNodes(),nodes,6000);collectIntelligence(t.enforcement(),relations,1000);
             }
             return NativeRouteIntelligence.match(route.points,route.nodeIds,route.ways,new JSONArray(nodes.values()),new JSONArray(relations.values()));
         }finally{trimCache();}
@@ -447,7 +528,7 @@ public final class DmTileEngine {
         
         try{
             for(String key:new TreeSet<>(route.cells)){
-                JSONArray rows=load(key).features;
+                JSONArray rows=load(key).features();
                 for(int i=0;i<rows.length();i++){
                     JSONArray row=rows.getJSONArray(i);long id=row.getLong(0);
                     if(required.contains(id))out.put(id,row.getJSONObject(1));
@@ -466,10 +547,11 @@ public final class DmTileEngine {
                 if(n==null)throw new CoverageException("Missing route junction");
                 State state=new State(n,route.edgeIds.get(i-1),route.ways.get(i-1),route.nodeIds.get(i-1),0,0,0,null);
                 List<long[]> restrictions=rules(state);Set<Long> exits=new HashSet<>();boolean actual=false;
-                for(int j=0;j<n.edges.length();j++){
-                    JSONArray e=n.edges.getJSONArray(j);long dst=e.getLong(1),way=e.getLong(3);
+                n.parse();
+                for(int j=0;j<n.eId.length;j++){
+                    long dst=n.eDst[j],way=n.eWay[j];
                     if(LocalRoutingPilot.allowed(state.prev,dst,way,restrictions)){
-                        exits.add(dst);if(e.getLong(0)==route.edgeIds.get(i))actual=true;
+                        exits.add(dst);if(n.eId[j]==route.edgeIds.get(i))actual=true;
                     }
                 }
                 if(!actual)throw new CoverageException("Route turn no longer permitted");
@@ -499,11 +581,12 @@ public final class DmTileEngine {
                 routeBearing[i]=GeoMath.bearingDegrees(p,route.points.get(i+1));
                 State state=new State(node,route.edgeIds.get(i-1),route.ways.get(i-1),route.nodeIds.get(i-1),0,0,0,null);
                 List<long[]> restrictions=rules(state);
-                for(int j=0;j<node.edges.length();j++){
-                    JSONArray e=node.edges.getJSONArray(j);long dst=e.getLong(1),way=e.getLong(3);
-                    if(e.getLong(0)==route.edgeIds.get(i))continue;
+                node.parse();
+                for(int j=0;j<node.eId.length;j++){
+                    long dst=node.eDst[j],way=node.eWay[j];
+                    if(node.eId[j]==route.edgeIds.get(i))continue;
                     if(!LocalRoutingPilot.allowed(state.prev,dst,way,restrictions))continue;
-                    String cell=e.getString(2);if(!catalog.has(cell)){unknownAt[i]=true;continue;}
+                    String cell=node.eCell[j];if(!catalog.has(cell)){unknownAt[i]=true;continue;}
                     Node far=load(cell).nodes.get(dst);if(far==null){unknownAt[i]=true;continue;}
                     alts.get(i).add(new Alt(way,GeoMath.bearingDegrees(node.point,far.point)));wanted.add(way);cells.add(cell);
                 }
@@ -515,7 +598,7 @@ public final class DmTileEngine {
             Map<String,int[]> motorwayEnds=new HashMap<>();
             for(String cell:cells){
                 if(!catalog.has(cell))continue;
-                JSONArray rows=load(cell).features;
+                JSONArray rows=load(cell).features();
                 for(int k=0;k<rows.length();k++){
                     JSONArray row=rows.getJSONArray(k);long id=row.getLong(0);
                     if(row.length()>2&&"motorway".equals(row.getJSONObject(1).optString("highway"))){
