@@ -17,6 +17,31 @@ public class NativeRegionPacksChainTest {
             .put("bounds", new JSONArray().put(w + .002).put(s + .002).put(e - .002).put(n - .002));
         return new NativeRegionPacks.Entry(j, source);
     }
+    static JSONObject keptJson(String id, double w, double s, double e, double n, String built, String verified) throws Exception {
+        return new JSONObject().put("id", id).put("tag", "dmregion-test").put("asset", id + ".zip").put("sha256", "c".repeat(64))
+            .put("manifestSha256", "d".repeat(64)).put("bytes", 1000).put("parentSourceSha256", built)
+            .put("verifiedForSourceSha256", verified).put("cellId", "uk-01-01").put("cellContentSha256", "f".repeat(64))
+            .put("bounds", new JSONArray().put(w + .002).put(s + .002).put(e - .002).put(n - .002));
+    }
+
+    @Test public void unchangedPackKeptFromOlderSourceJoinsAndRebuiltNeighbour() throws Exception {
+        NativeRegionPacks.Entry kept = new NativeRegionPacks.Entry(keptJson("a", -3.0, 52.0, -2.5, 52.3, OTHER, SRC), SRC);
+        NativeRegionPacks.Entry rebuilt = pack("b", -2.5, 52.0, -2.0, 52.3, SRC);
+        assertEquals(OTHER, kept.source);                      // still what it was really built from
+        assertTrue(NativeRegionPacks.adjacent(kept, rebuilt));
+    }
+
+    @Test public void packVerifiedForAnOlderSourceDoesNotJoinNewerPacks() throws Exception {
+        NativeRegionPacks.Entry old = new NativeRegionPacks.Entry(keptJson("a", -3.0, 52.0, -2.5, 52.3, OTHER, OTHER), OTHER);
+        assertFalse(NativeRegionPacks.adjacent(old, pack("b", -2.5, 52.0, -2.0, 52.3, SRC)));
+    }
+
+    @Test public void keptPackNeedsFingerprintAndMustMatchTheCatalogSource() throws Exception {
+        try { new NativeRegionPacks.Entry(keptJson("a", -3.0, 52.0, -2.5, 52.3, OTHER, SRC), OTHER); fail("catalog source mismatch"); } catch (java.io.IOException expected) { }
+        JSONObject noFingerprint = keptJson("a", -3.0, 52.0, -2.5, 52.3, OTHER, SRC); noFingerprint.remove("cellContentSha256");
+        try { new NativeRegionPacks.Entry(noFingerprint, SRC); fail("no fingerprint"); } catch (java.io.IOException expected) { }
+    }
+
     static GeoMath.Point p(double lat, double lon) { return new GeoMath.Point(lat, lon); }
     static List<String> ids(List<NativeRegionPacks.Entry> l) { List<String> o = new ArrayList<>(); for (NativeRegionPacks.Entry e : l) o.add(e.id); return o; }
 

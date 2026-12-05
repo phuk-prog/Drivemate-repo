@@ -21,15 +21,19 @@ final class NativeRegionPacks {
     /** Most packs searched as one graph (memory and download bound). */
     static final int MAX_JOIN=3;
     static final class Entry {
-        final String id,tag,asset,sha,manifestSha,source;final int bytes;final double[] bounds;final JSONObject json;
+        final String id,tag,asset,sha,manifestSha,source,verified;final int bytes;final double[] bounds;final JSONObject json;
         Entry(JSONObject j)throws Exception{this(j,SOURCE);}
-        /** source: the OSM source digest this pack must come from (the pinned one, or the signed catalog's). */
+        /** expectedSource: the OSM source digest this pack must be current for (the pinned one, or the signed catalog's).
+         *  A pack whose area data did not change keeps the source it was built from ({@code source}) and the signed catalog
+         *  vouches for it against the newer one with verifiedForSourceSha256 ({@code verified}) plus its area fingerprint. */
         Entry(JSONObject j,String expectedSource)throws Exception{
-            json=j;source=j.getString("parentSourceSha256");
+            json=j;source=j.getString("parentSourceSha256");verified=j.optString("verifiedForSourceSha256",source);
             id=j.getString("id");tag=j.getString("tag");asset=j.getString("asset");sha=j.getString("sha256");manifestSha=j.getString("manifestSha256");bytes=j.getInt("bytes");
             if(!id.matches("[a-z0-9-]{1,64}")||!tag.matches("dmregion-[A-Za-z0-9._-]{1,100}")||!asset.equals(id+".zip")||
                 !sha.matches("[a-f0-9]{64}")||!manifestSha.matches("[a-f0-9]{64}")||bytes<=0||bytes>MAX_ARCHIVE||
-                expectedSource==null||!expectedSource.matches("[a-f0-9]{64}")||!expectedSource.equals(source))throw new IOException("Invalid regional pack identity");
+                expectedSource==null||!expectedSource.matches("[a-f0-9]{64}")||!expectedSource.equals(verified)||
+                !source.matches("[a-f0-9]{64}")||(!verified.equals(source)&&!(j.optString("cellContentSha256").matches("[a-f0-9]{64}")&&!j.optString("cellId").isEmpty())))
+                throw new IOException("Invalid regional pack identity");
             JSONArray a=j.getJSONArray("bounds");if(a.length()!=4)throw new IOException("Invalid regional bounds");
             bounds=new double[4];for(int i=0;i<4;i++){bounds[i]=a.getDouble(i);if(!Double.isFinite(bounds[i]))throw new IOException("Invalid regional bounds");}
             if(bounds[0]<-9||bounds[2]>3||bounds[1]<49||bounds[3]>61||bounds[0]>=bounds[2]||bounds[1]>=bounds[3]||
@@ -41,7 +45,7 @@ final class NativeRegionPacks {
     static final double PAD=.002,ADJACENT=.01;
     /** Packs of one source whose extracts share a border segment (a corner touch is not enough). */
     static boolean adjacent(Entry a,Entry b){
-        if(!a.source.equals(b.source)||a.id.equals(b.id))return false;
+        if(!a.verified.equals(b.verified)||a.id.equals(b.id))return false;
         double[] p=a.bounds,q=b.bounds;
         double overlapX=Math.min(p[2],q[2])-Math.max(p[0],q[0]),overlapY=Math.min(p[3],q[3])-Math.max(p[1],q[1]);
         boolean sideBySide=overlapY>.05&&overlapX>-ADJACENT,stacked=overlapX>.05&&overlapY>-ADJACENT;
@@ -92,7 +96,7 @@ final class NativeRegionPacks {
         for(File d:dirs){
             File entry=new File(d,"entry.json");if(!d.isDirectory()||!entry.isFile()||!new File(d,"manifest.json").isFile())continue;
             try{JSONObject j=new JSONObject(new String(MapCatalog.read(new FileInputStream(entry),65536),StandardCharsets.UTF_8));
-                Entry e=new Entry(j,j.getString("parentSourceSha256"));if(folder(e).equals(d))out.add(e);}catch(Exception damaged){}
+                Entry e=new Entry(j,j.optString("verifiedForSourceSha256",j.getString("parentSourceSha256")));if(folder(e).equals(d))out.add(e);}catch(Exception damaged){}
         }
         return out;
     }
@@ -183,11 +187,11 @@ final class NativeRegionPacks {
             cached=OPEN.get(key);if(cached!=null)return cached;
             List<DmTileEngine> engines=new ArrayList<>();List<double[]> boxes=new ArrayList<>();
             for(Entry e:chain){
-                if(!e.source.equals(chain.get(0).source))throw new IOException("Packs come from different map sources");
+                if(!e.verified.equals(chain.get(0).verified))throw new IOException("Packs come from different map sources");
                 DmUnifiedRegion part=open(e);engines.add(part.engine);
                 double[] b=e.bounds;boxes.add(new double[]{b[0]-PAD,b[1]-PAD,b[2]+PAD,b[3]+PAD});
             }
-            DmUnifiedRegion r=new DmUnifiedRegion(DmTileEngine.join(engines),chain.get(0).source,boxes);
+            DmUnifiedRegion r=new DmUnifiedRegion(DmTileEngine.join(engines),chain.get(0).verified,boxes);
             OPEN.put(key,r);return r;
         }
     }

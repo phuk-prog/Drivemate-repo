@@ -2069,7 +2069,7 @@ public final class MainActivity extends Activity implements LocationListener {
             NativeRegionPacks packs=new NativeRegionPacks(this);
             for(NativeRegionPacks.Entry have:packs.installedEntries()){
                 String sourceDate=have.json.optString("sourceTimestamp","");
-                if(sourceDate.isEmpty()&&catalog!=null&&have.source.equals(catalog.sourceSha))sourceDate=catalog.sourceTimestamp;
+                if(sourceDate.isEmpty()&&catalog!=null&&have.verified.equals(catalog.sourceSha))sourceDate=catalog.sourceTimestamp;
                 info.append("\n\nInstalled routing area: ").append(have.id).append("\nRelease: ").append(have.tag)
                     .append("\nSource date: ").append(MapFreshness.date(sourceDate));
             }
