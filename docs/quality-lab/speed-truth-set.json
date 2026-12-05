@@ -1,0 +1,256 @@
+{
+ "description": "Independently observed UK speed-limit signs (mph). Observations, not surveyed truth.",
+ "attribution": "Sign detections \u00a9 Mapillary contributors, CC BY-SA 4.0 (https://www.mapillary.com)",
+ "bbox_swne": [
+  51.198,
+  -2.668,
+  51.222,
+  -2.622
+ ],
+ "generated": "2026-12-05",
+ "records": [
+  {
+   "id": "mly-1031340421334286",
+   "lat": 51.20372,
+   "lon": -2.647468,
+   "limit_mph": 5,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:54:34+0000",
+   "last_seen": "2023-07-09T10:55:06+0000"
+  },
+  {
+   "id": "mly-1059916952027949",
+   "lat": 51.199474,
+   "lon": -2.632678,
+   "limit_mph": 50,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:56:35+0000",
+   "last_seen": "2023-07-09T10:56:35+0000"
+  },
+  {
+   "id": "mly-139664394816404",
+   "lat": 51.20895,
+   "lon": -2.665135,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2020-07-18T13:21:55+0000",
+   "last_seen": "2020-07-18T13:21:55+0000"
+  },
+  {
+   "id": "mly-1464305154319860",
+   "lat": 51.203835,
+   "lon": -2.647945,
+   "limit_mph": 5,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:55:10+0000",
+   "last_seen": "2023-07-09T10:55:10+0000"
+  },
+  {
+   "id": "mly-1491396804585491",
+   "lat": 51.209114,
+   "lon": -2.650751,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2018-08-21T14:55:58+0000",
+   "last_seen": "2018-08-21T14:55:58+0000"
+  },
+  {
+   "id": "mly-153946260072468",
+   "lat": 51.21595,
+   "lon": -2.645146,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2018-08-21T11:24:39+0000",
+   "last_seen": "2018-08-21T11:24:39+0000"
+  },
+  {
+   "id": "mly-154935649973529",
+   "lat": 51.215908,
+   "lon": -2.645379,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2018-08-21T11:24:39+0000",
+   "last_seen": "2018-08-21T11:24:39+0000"
+  },
+  {
+   "id": "mly-200124041944895",
+   "lat": 51.20044,
+   "lon": -2.660465,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2020-07-18T13:26:49+0000",
+   "last_seen": "2020-07-18T13:26:49+0000"
+  },
+  {
+   "id": "mly-200403195250313",
+   "lat": 51.200397,
+   "lon": -2.660361,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2020-07-18T13:26:49+0000",
+   "last_seen": "2020-07-18T13:26:49+0000"
+  },
+  {
+   "id": "mly-210604164211208",
+   "lat": 51.200977,
+   "lon": -2.659522,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2020-07-18T13:26:40+0000",
+   "last_seen": "2020-07-18T13:26:40+0000"
+  },
+  {
+   "id": "mly-2343527342500423",
+   "lat": 51.202576,
+   "lon": -2.644558,
+   "limit_mph": 40,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:55:50+0000",
+   "last_seen": "2023-07-09T10:55:54+0000"
+  },
+  {
+   "id": "mly-277204250780017",
+   "lat": 51.207855,
+   "lon": -2.652189,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2018-08-21T11:27:41+0000",
+   "last_seen": "2018-08-21T11:27:41+0000"
+  },
+  {
+   "id": "mly-279771808245530",
+   "lat": 51.203556,
+   "lon": -2.649129,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:47:49+0000",
+   "last_seen": "2023-07-09T10:47:50+0000"
+  },
+  {
+   "id": "mly-287306323784684",
+   "lat": 51.203625,
+   "lon": -2.647446,
+   "limit_mph": 5,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:54:37+0000",
+   "last_seen": "2023-07-09T10:55:07+0000"
+  },
+  {
+   "id": "mly-320226404004918",
+   "lat": 51.203396,
+   "lon": -2.649211,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:47:49+0000",
+   "last_seen": "2023-07-09T10:47:51+0000"
+  },
+  {
+   "id": "mly-320252066216665",
+   "lat": 51.20752,
+   "lon": -2.651867,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2018-08-21T14:57:07+0000",
+   "last_seen": "2018-08-21T14:57:07+0000"
+  },
+  {
+   "id": "mly-340005017455320",
+   "lat": 51.20947,
+   "lon": -2.660884,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2020-07-18T13:22:22+0000",
+   "last_seen": "2020-07-18T13:22:22+0000"
+  },
+  {
+   "id": "mly-3631996347030304",
+   "lat": 51.202232,
+   "lon": -2.643519,
+   "limit_mph": 40,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:56:00+0000",
+   "last_seen": "2023-07-09T10:56:00+0000"
+  },
+  {
+   "id": "mly-3631996363696969",
+   "lat": 51.202312,
+   "lon": -2.643457,
+   "limit_mph": 40,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:56:00+0000",
+   "last_seen": "2023-07-09T10:56:00+0000"
+  },
+  {
+   "id": "mly-508583818149490",
+   "lat": 51.203396,
+   "lon": -2.649189,
+   "limit_mph": 40,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:47:42+0000",
+   "last_seen": "2023-07-09T10:47:42+0000"
+  },
+  {
+   "id": "mly-607857584868382",
+   "lat": 51.20947,
+   "lon": -2.661115,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:44:48+0000",
+   "last_seen": "2023-07-09T10:44:48+0000"
+  },
+  {
+   "id": "mly-639560748101774",
+   "lat": 51.203133,
+   "lon": -2.649321,
+   "limit_mph": 40,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:47:45+0000",
+   "last_seen": "2023-07-09T10:47:45+0000"
+  },
+  {
+   "id": "mly-639560751435107",
+   "lat": 51.203373,
+   "lon": -2.649295,
+   "limit_mph": 40,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2023-07-09T10:47:46+0000",
+   "last_seen": "2023-07-09T10:47:46+0000"
+  },
+  {
+   "id": "mly-818955549005533",
+   "lat": 51.20057,
+   "lon": -2.66048,
+   "limit_mph": 30,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2020-07-18T13:26:49+0000",
+   "last_seen": "2020-07-18T13:26:49+0000"
+  },
+  {
+   "id": "mly-831870624092631",
+   "lat": 51.20899,
+   "lon": -2.6651,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2020-07-18T13:21:57+0000",
+   "last_seen": "2020-07-18T13:21:57+0000"
+  },
+  {
+   "id": "mly-966367200835420",
+   "lat": 51.212532,
+   "lon": -2.646434,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2018-08-21T15:05:25+0000",
+   "last_seen": "2018-08-21T15:05:25+0000"
+  },
+  {
+   "id": "mly-966400070832133",
+   "lat": 51.212536,
+   "lon": -2.64627,
+   "limit_mph": 20,
+   "source": "mapillary-sign-detection",
+   "first_seen": "2018-08-21T15:05:25+0000",
+   "last_seen": "2018-08-21T15:05:25+0000"
+  }
+ ]
+}

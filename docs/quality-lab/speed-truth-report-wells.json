@@ -1,0 +1,14 @@
+{
+ "summary": {
+  "records": 27,
+  "decided": 20,
+  "agree": 14,
+  "contradict": 0,
+  "unknown": 6,
+  "ambiguous": 6,
+  "no_road": 1,
+  "agreement_when_shown": "100.0%",
+  "unknown_rate": "30.0%"
+ },
+ "contradictions": []
+}
