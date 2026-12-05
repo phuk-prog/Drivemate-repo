@@ -1,6 +1,7 @@
 {
-  "versionName": "2.3.17",
-  "versionCode": 200044,
+  "versionName": "2.3.18",
+  "versionCode": 200045,
   "applicationId": "com.drivemate.android",
-  "lastLegacyDistributedCode": 200013
+  "lastLegacyDistributedCode": 200013,
+  "signerSha256": "5a0125ce14a0fac75d3e9c40c0c313357ef191a3d9bba503a4c0233be58b67e7"
 }
