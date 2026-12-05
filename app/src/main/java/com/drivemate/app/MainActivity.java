@@ -1725,7 +1725,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 "Map debug overlay · " + (mapDebug ? "On" : "Off"),
                 "Auto-zoom · " + NavigationCamera.autoZoomName(autoZoom),
                 "Avoid roads · " + settingsRepository.routePreferences().summary(),
-                "Map freshness and updates"
+                "Map freshness and updates",
+                "Crash reports · " + (settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false) ? "On (kept on this phone)" : "Off")
         };
     }
 
@@ -1873,8 +1874,26 @@ public final class MainActivity extends Activity implements LocationListener {
                             break;
                         case 39: showRouteAvoidance(); break;
                         case 40: showMapFreshness(); break;
+                        case 41: showCrashReports(); break;
                         default: break;
         }
+    }
+
+    /** Settings → Crash reports: opt-in, stored only on this phone; the driver chooses whether to share. */
+    private void showCrashReports() {
+        final boolean on = settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false);
+        final java.io.File file = DriveMateApplication.crashFile(this);
+        final java.util.List<String> records = CrashLog.read(file);
+        new AlertDialog.Builder(this).setTitle("Crash reports")
+                .setMessage("When on, a crash saves only the date, app version and the names of the code involved, on this phone. "
+                        + "No location, address, destination or message text is kept and nothing is sent automatically.\n\nSaved crashes: " + records.size())
+                .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) ->
+                        settingsRepository.preferences().edit().putBoolean(CrashLog.PREF_ENABLED, !on).apply())
+                .setNeutralButton("Share log", (d, w) -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "DriveMate crash log")
+                        .putExtra(Intent.EXTRA_TEXT, CrashLog.report(records)), "Share DriveMate crash log")))
+                .setNegativeButton("Clear log", (d, w) -> CrashLog.clear(file))
+                .show();
     }
 
     private void showRouteAvoidance(){
